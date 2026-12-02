@@ -1,5 +1,10 @@
 pluginManagement {
     includeBuild('../../../gradle/build-logic')
+    def catalog = new groovy.json.JsonSlurper().parse(file('../../../gradle/targets.json'))
+    def target = catalog.targets.find { it.id == 'fabric-26.4' }
+    plugins {
+        id 'net.fabricmc.fabric-loom' version target.loomVersion
+    }
     repositories {
         gradlePluginPortal()
         maven { url = 'https://maven.fabricmc.net/' }

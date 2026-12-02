@@ -100,8 +100,7 @@ final class PublicationSupport {
                     (target.javaRelease as Number).intValue() <= 0 ||
                     (target.javaRelease as Number).doubleValue() !=
                             (target.javaRelease as Number).intValue() ||
-                    !(target.gameVersions instanceof List) || (target.gameVersions as List).isEmpty() ||
-                    (target.gameVersions as List).first() != target.minecraftVersion ||
+                    !validPublicationGameVersions(target) ||
                     assets[fileName] != asset || asset.kind != 'mod' || asset.target != target.id ||
                     assets[sourcesFileName] != sourcesAsset ||
                     sourcesAsset.kind != 'mod-sources' || sourcesAsset.target != target.id ||
@@ -164,6 +163,19 @@ final class PublicationSupport {
             throw new IllegalStateException('release notes are missing, unsafe, or inconsistent')
         }
         manifest
+    }
+
+    static boolean validPublicationGameVersions(Map target) {
+        if (!(target.gameVersions instanceof List) || (target.gameVersions as List).isEmpty()) return false
+        if (!target.containsKey('releaseStage') && !target.containsKey('runtimeVersion')) {
+            return (target.gameVersions as List).first() == target.minecraftVersion
+        }
+        String upstream = (target.gameVersions as List).first()?.toString()
+        String runtime = CatalogTools.minecraftExperimentalRuntimeVersion('26.4', upstream ?: '')
+        target.releaseStage == 'early' && target.id == 'fabric-26.4' && target.loader == 'fabric' &&
+                target.minecraftVersion == '26.4' && target.javaRelease == 25 &&
+                (target.gameVersions as List).size() == 1 && upstream ==~ /26\.4-(pre|rc)-[0-9]+/ &&
+                runtime != null && target.runtimeVersion == runtime
     }
 
     static void validateServerPlugin(Map manifest, Map<String, Map> assets) {
@@ -286,7 +298,7 @@ final class PublicationSupport {
             return [action: 'skip', reason: 'exact publication exists', remoteId: normalizedId(coordinate)]
         }
 
-        Set<String> desiredGames = desired.gameVersions as Set<String>
+        Set<String> desiredGames = platformGameVersions(platform, desired) as Set<String>
         List<Map> overlapping = remoteEntries.findAll { Map remote ->
                     normalizedChannel(platform, remote) == desired.channel &&
                     normalizedVersion(platform, remote) == desired.versionNumber &&
@@ -358,7 +370,7 @@ final class PublicationSupport {
         if (normalizedVersion(platform, remote) != desired.versionNumber) {
             mismatches.add('version number differs')
         }
-        if (normalizedGames(platform, remote) != (desired.gameVersions as Set<String>)) {
+        if (normalizedGames(platform, remote) != (platformGameVersions(platform, desired) as Set<String>)) {
             mismatches.add('game versions differ')
         }
         if (normalizedLoaders(platform, remote) != expectedRemoteLoaders(platform, desired)) {
@@ -415,8 +427,15 @@ final class PublicationSupport {
         ]
     }
 
+    private static List<String> platformGameVersions(String platform, Map target) {
+        if (platform == 'curseforge' && target.releaseStage == 'early' && validPublicationGameVersions(target)) {
+            return ['26.4-snapshot']
+        }
+        target.gameVersions as List<String>
+    }
+
     static Map curseForgeMetadata(Map manifest, Map target) {
-        List<String> gameVersionNames = new ArrayList<>(target.gameVersions as List)
+        List<String> gameVersionNames = new ArrayList<>(platformGameVersions('curseforge', target))
         if (target.kind == 'server-plugin') {
             gameVersionNames.add('Server')
         } else {

@@ -13,7 +13,7 @@ class ReleaseReadinessTest {
     private final File repository = new File('../..').canonicalFile
 
     @Test
-    void cpmOptionalRelationsReachBothMarketplacePayloadsForEveryEligibleTarget() {
+    void cpmOptionalRelationsReachBothMarketplacePayloadsOnlyForRuntimeTargets() {
         Map catalog = CatalogTools.loadCatalog(repository)
         CatalogTools.releaseTargets(catalog).each { Map target ->
             Map publication = AssembleReleaseTask.publicationTarget(catalog, target,
@@ -22,16 +22,17 @@ class ReleaseReadinessTest {
                     [file: 'mod-sources.jar', sha1: 'sources'])
             Map manifest = [platforms: catalog.mod.platforms, releaseNotes: [text: 'Release notes']]
             Map modrinth = PublicationSupport.modrinthMetadata(manifest, publication)
-            assertEquals([[project_id: 'h1E7sQNL', dependency_type: 'optional']] as Set,
+            boolean cpmRuntime = target.id != 'fabric-26.4'
+            assertEquals((cpmRuntime ? [[project_id: 'h1E7sQNL', dependency_type: 'optional']] : []) as Set,
                     (modrinth.dependencies as List).findAll { it.project_id == 'h1E7sQNL' } as Set,
                     target.id.toString())
             String slug = target.loader.id == 'fabric' ? 'custom-player-models-fabric' : 'custom-player-models'
             int projectId = target.loader.id == 'fabric' ? 440597 : 439870
-            assertEquals([[projectId: projectId, slug: slug, type: 'optional']],
+            assertEquals(cpmRuntime ? [[projectId: projectId, slug: slug, type: 'optional']] : [],
                     publication.dependencies.curseforge.findAll { it.projectId in [440597, 439870] },
                     target.id.toString())
             Map curseforge = PublicationSupport.curseForgeMetadata(manifest, publication)
-            assertEquals([[slug: slug, projectID: projectId, type: 'optionalDependency']],
+            assertEquals(cpmRuntime ? [[slug: slug, projectID: projectId, type: 'optionalDependency']] : [],
                     curseforge.relations.projects.findAll {
                         it.slug in ['custom-player-models-fabric', 'custom-player-models']
                     }, target.id.toString())

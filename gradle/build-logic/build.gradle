@@ -63,6 +63,16 @@ tasks.withType(Test).configureEach {
             file('../../.github/workflows/publish-update-catalog.yml'))
             .withPropertyName('rootReleaseFiles')
             .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(fileTree('../../compat/capabilities/textures') { include '**/*.java' },
+            fileTree('../../compat/capabilities/appearance/local-player-skin') { include '**/*.java' },
+            fileTree('../../client-contract/src/main/java') { include '**/*.java' })
+            .withPropertyName('textureOwnershipSources').withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(
+            file('../../compat/capabilities/gui/extraction-shared/src/main/java/com/naocraftlab/skins/compat/client/identifier/extraction/ExtractionScrollController.java'),
+            file('../../client-runtime/src/main/java/com/naocraftlab/skins/runtime/Bounds.java'),
+            file('../../client-runtime/src/main/java/com/naocraftlab/skins/runtime/NativeScrollSync.java'),
+            file('../../client-runtime/src/main/java/com/naocraftlab/skins/runtime/ViewSpec.java'))
+            .withPropertyName('scrollControllerSources').withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(
             file('src/waveyLoaderComposition/terminal/java/com/naocraftlab/skins/buildlogic/terminal/ExtractionTerminalBindings.java'),
             file('src/waveyLoaderComposition/terminal/java/com/naocraftlab/skins/buildlogic/terminal/SubmissionPreviewBindings.java'),
@@ -94,6 +104,9 @@ tasks.named('test', Test) {
     def receiptTestKitRoot = project.layout.buildDirectory.dir('test-kit/receipts')
     localState.register(receiptTestKitRoot)
     systemProperty 'nclskins.receiptTestKitRoot', receiptTestKitRoot.get().asFile.absolutePath
+    def metadataTestKitRoot = project.layout.buildDirectory.dir('test-kit/metadata')
+    localState.register(metadataTestKitRoot)
+    systemProperty 'nclskins.metadataTestKitRoot', metadataTestKitRoot.get().asFile.absolutePath
 }
 
 dependencies {

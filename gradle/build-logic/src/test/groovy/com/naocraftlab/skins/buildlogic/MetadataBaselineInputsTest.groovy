@@ -3,14 +3,92 @@ package com.naocraftlab.skins.buildlogic
 import groovy.json.JsonSlurper
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.AnnotatedElementContext
+import org.junit.jupiter.api.extension.ExtensionContext
 import org.junit.jupiter.api.io.TempDir
+import org.junit.jupiter.api.io.TempDirFactory
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+
+import java.nio.file.Files
+import java.nio.file.Path
 
 import static org.junit.jupiter.api.Assertions.*
 
 class MetadataBaselineInputsTest {
-    @TempDir File workspace
+    @TempDir(factory = ConfiguredScratch) File workspace
+    private File testKitHome
     private final File repository = new File('../..').canonicalFile
+    private static final Map<Integer, List<File>> fixtureLocations = [:]
+
+    static class ConfiguredScratch implements TempDirFactory {
+        @Override
+        Path createTempDirectory(AnnotatedElementContext element, ExtensionContext extension) {
+            String configured = System.getenv('TMPDIR')
+            Path root = Path.of(configured == null || configured.isBlank()
+                    ? System.getProperty('java.io.tmpdir') : configured)
+            Files.createTempDirectory(root, 'metadata-baseline-')
+        }
+    }
+
+    @BeforeAll static void resetFixtureLocations() {
+        fixtureLocations.clear()
+    }
+
+    @AfterAll static void junitCleansWorkspacesWithoutOwningDaemonCaches() {
+        fixtureLocations.values().each { List<File> locations ->
+            assertFalse(locations[0].exists(), "JUnit workspace was not cleaned: ${locations[0]}")
+            assertTrue(locations[1].isDirectory(), "JUnit removed the TestKit cache: ${locations[1]}")
+        }
+    }
+
+    @Test void workspaceUsesConfiguredScratch() {
+        String configured = System.getenv('TMPDIR')
+        Path scratch = new File(configured == null || configured.isBlank()
+                ? System.getProperty('java.io.tmpdir') : configured).canonicalFile.toPath()
+        assertEquals(scratch, workspace.canonicalFile.parentFile.toPath())
+    }
+
+    @ParameterizedTest(name = 'case {0} owns its cache outside the JUnit workspace')
+    @ValueSource(ints = [1, 2])
+    void actualRunnerReusesOnlyItsOwnBuildOwnedCache(int caseId) {
+        File root = fixture()
+        new File(root, 'build.gradle').append('''
+tasks.register('reportFixtureHome') {
+    doLast { file('build/fixture-home.txt').text = gradle.gradleUserHomeDir.canonicalPath }
+}
+''')
+        def first = runner(root, '1.4.0').withArguments('fabricMetadata', 'neoforgeMetadata',
+                'reportFixtureHome', '--console=plain', '--stacktrace').build()
+        ['fabricMetadata', 'neoforgeMetadata'].each {
+            assertEquals(TaskOutcome.SUCCESS, first.task(':' + it).outcome)
+        }
+        File home = new File(new File(root, 'build/fixture-home.txt').text).canonicalFile
+        assertMetadata(root, '1.4.0')
+        assertFalse(home.toPath().startsWith(workspace.canonicalFile.toPath()),
+                "Daemon cache must not be owned by JUnit: ${home}")
+        String configured = System.getProperty('nclskins.metadataTestKitRoot')
+        assertNotNull(configured)
+        assertEquals(new File(configured).canonicalFile, home.parentFile)
+        assertTrue(new File(home, 'caches').isDirectory())
+        assertEquals(TaskOutcome.SUCCESS, first.task(':reportFixtureHome').outcome)
+        def repeated = runner(root, '1.4.0').withArguments('fabricMetadata', 'neoforgeMetadata',
+                'reportFixtureHome', '--console=plain', '--stacktrace').build()
+        assertEquals(TaskOutcome.SUCCESS, repeated.task(':reportFixtureHome').outcome)
+        ['fabricMetadata', 'neoforgeMetadata'].each {
+            assertEquals(TaskOutcome.UP_TO_DATE, repeated.task(':' + it).outcome)
+        }
+        assertEquals(home.path, new File(root, 'build/fixture-home.txt').text)
+        fixtureLocations.values().each { List<File> other ->
+            assertNotEquals(other[0], workspace.canonicalFile)
+            assertNotEquals(other[1], home)
+        }
+        fixtureLocations[caseId] = [workspace.canonicalFile, home]
+        println "fixture-case=${caseId}; workspace=${workspace.canonicalPath}; cache=${home}"
+    }
 
     File fixture() {
         File root = new File(workspace, 'project')
@@ -41,8 +119,12 @@ plugins { id 'com.naocraftlab.skins.build-tools' }
         Map<String, String> environment = new HashMap<>(System.getenv())
         environment.remove('NCLSKINS_SERVER_PLUGIN_BASELINE')
         if (baseline != null) environment.NCLSKINS_SERVER_PLUGIN_BASELINE = baseline
+        if (testKitHome == null) {
+            Path parent = Path.of(System.getProperty('nclskins.metadataTestKitRoot'))
+            testKitHome = Files.createTempDirectory(Files.createDirectories(parent), 'case-').toFile()
+        }
         GradleRunner.create().withProjectDir(root).withPluginClasspath()
-                .withTestKitDir(new File(workspace, 'test-kit'))
+                .withTestKitDir(testKitHome)
                 .withEnvironment(environment)
                 .withArguments('fabricMetadata', 'neoforgeMetadata', '--console=plain', '--stacktrace')
     }

@@ -30,8 +30,9 @@ final class IdentifierNativeTextureBackend {
         try (image) {
             texture = TextureResources.from2dImage(() -> name, image);
         }
-        var provider = new ExternalTextureProvider(texture);
+        ExternalTextureProvider provider;
         try {
+            provider = new ExternalTextureProvider(texture);
             manager.registerProvider(location, provider);
         } catch (RuntimeException | Error failure) {
             texture.close();

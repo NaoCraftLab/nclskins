@@ -131,7 +131,7 @@ final class PlannedReleaseIntegrationTest {
             assertEquals('1.0.0', plan.serverState.activeVersion)
             assertEquals(CatalogTools.releaseTargets(CatalogTools.loadCatalog(source))*.id, plan.buildTargetIds)
             assertEquals(plan.buildTargetIds, platforms.components*.id)
-            assertFalse(plan.buildTargetIds.contains('fabric-26.4'))
+            assertTrue(plan.buildTargetIds.contains('fabric-26.4'))
         } finally { fixture.deleteDir() }
     }
 
@@ -237,7 +237,19 @@ final class PlannedReleaseIntegrationTest {
             }
             if (fresh) {
                 assertEquals(CatalogTools.releaseTargets(CatalogTools.loadCatalog(source))*.id, plan.buildTargetIds)
-                assertEquals(12, plan.buildTargetIds.size())
+                assertEquals(13, plan.buildTargetIds.size())
+                Map early = plan.components.find { it.id == 'fabric-26.4' }
+                assertEquals(['26.4-pre-3'], early.gameVersions)
+                if (!localNoTag) {
+                    ['26.4-snapshot', 'Fabric', 'Java 25'].each { String missing ->
+                        platform.unavailableCurseForgeTag = missing
+                        assertEquals('fabric-26.4: platform game version or loader is not available',
+                                assertThrows(IllegalStateException) {
+                                    PlanReleaseTask.verifyAvailability(platform, [early], 'fixture', 'fixture')
+                                }.message, missing)
+                    }
+                    platform.unavailableCurseForgeTag = null
+                }
                 assertTrue(plan.buildPlugin)
                 assertTrue(plan.components.every { it.build && !it.preserve && it.channel == 'beta' })
                 assertEquals('1.1.0-beta.1', plan.serverState.activeVersion)
@@ -247,8 +259,8 @@ final class PlannedReleaseIntegrationTest {
             } else {
                 assertEquals(['neoforge-26.3'], plan.buildTargetIds)
                 assertEquals(replacePlugin, plan.buildPlugin)
-                assertEquals(replacePlugin ? 11 : 12, plan.components.count { it.preserve })
-                assertEquals(replacePlugin ? 11 : 12, plan.preservedGithub.size())
+                assertEquals(replacePlugin ? 12 : 13, plan.components.count { it.preserve })
+                assertEquals(replacePlugin ? 12 : 13, plan.preservedGithub.size())
                 Map plugin = (plan.components as List<Map>).find { it.id == 'server-plugin' }
                 assertEquals("${platform.version}.${replacePlugin ? 2 : 1}".toString(), plugin.versionNumber)
                 assertEquals("${platform.version}.${replacePlugin ? 2 : 1}+universal".toString(), plugin.name)
@@ -323,8 +335,8 @@ final class PlannedReleaseIntegrationTest {
                     assertEquals(preserved[key].sha256, ReleaseBundle.sha256(file))
                 }
             }
-            assertEquals(fresh ? 0 : replacePlugin ? 11 : 12, manifest.preservedTargetIds.size())
-            assertEquals(12, manifest.targets.size())
+            assertEquals(fresh ? 0 : replacePlugin ? 12 : 13, manifest.preservedTargetIds.size())
+            assertEquals(13, manifest.targets.size())
             if (localNoTag) {
                 assertEquals(0, manifest.preservedTargetIds.size())
                 assertTrue(manifest.assets.every { asset ->
@@ -337,6 +349,7 @@ final class PlannedReleaseIntegrationTest {
                 assertTrue(github.calls.isEmpty())
                 return
             }
+
             Map inventory = platform.fetchAll(manifest, PublishPlatformsTask.publicationTargets(manifest), 'fixture', 'fixture')
             Map states = platform.classifyPerTarget(PublishPlatformsTask.publicationTargets(manifest), inventory)
             PublishPlatformsTask.requirePreserved(manifest, states)
@@ -345,12 +358,17 @@ final class PlannedReleaseIntegrationTest {
             }
             Map githubPlan = GithubReleaseSupport.plan(manifest, fresh ? [] : github.release().assets as List<Map>) { it.sha256 }
             assertTrue(githubPlan.conflicts.isEmpty())
-            assertEquals(fresh ? 0 : replacePlugin ? 11 : 12, githubPlan.actions.count { it.action == 'keep' })
-            assertEquals(fresh ? 13 : replacePlugin ? 2 : 1, githubPlan.actions.count { it.action == 'upload' })
+            assertEquals(fresh ? 0 : replacePlugin ? 12 : 13, githubPlan.actions.count { it.action == 'keep' })
+            assertEquals(fresh ? 14 : replacePlugin ? 2 : 1, githubPlan.actions.count { it.action == 'upload' })
             if (fresh) {
+                Map early = manifest.targets.find { it.id == 'fabric-26.4' }
+                assertEquals(['26.4-pre-3'], early.gameVersions)
+                assertEquals(['26.4-pre-3'], PublicationSupport.modrinthMetadata(manifest, early).game_versions)
+                assertEquals(['26.4-snapshot', 'Fabric', 'Client', 'Server', 'Java 25'],
+                        PublicationSupport.curseForgeMetadata(manifest, early).gameVersionNames)
                 assertTrue(manifest.prerelease)
                 assertEquals('beta', manifest.channel)
-                assertEquals(26, manifest.assets.size())
+                assertEquals(28, manifest.assets.size())
                 assertEquals('nclskins-plugin-1.1.0.1-beta.1.jar', manifest.serverPlugin.artifact.file)
                 assertEquals('1.1.0-beta.1', manifest.serverPlugin.activeVersion)
                 PublishPlatformsTask.publicationTargets(manifest).each { Map target ->
@@ -444,6 +462,9 @@ final class PlannedReleaseIntegrationTest {
         int secretCalls
         List<Map> components = []
         List<String> requests = []
+        String unavailableCurseForgeTag
+        private static final List<String> FINAL_GAMES = ['1.20.1', '1.21.1', '1.21.11',
+                '26.1', '26.1.1', '26.1.2', '26.2', '26.3']
 
         @Override String requireSecret(String name) { secretCalls++; 'fixture-secret' }
 
@@ -498,11 +519,11 @@ final class PlannedReleaseIntegrationTest {
                 String contentType, Set<Integer> statuses, List<String> secrets) {
             requests.add("${method} ${url}".toString())
             Object response
-            if (url.endsWith('/tag/game_version')) response = components.collectMany { it.gameVersions }.unique().collect { [version: it] }
+            if (url.endsWith('/tag/game_version')) response = (FINAL_GAMES + '26.4-pre-3').collect { [version: it] }
             else if (url.endsWith('/tag/loader')) response = components.collectMany { PublicationSupport.desiredLoaders(it) as List }.unique().collect { [name: it] }
-            else if (url.endsWith('/api/game/versions')) response = components.collectMany {
-                PublicationSupport.curseForgeMetadata([releaseNotes: [text: '']], it).gameVersionNames
-            }.unique().collect { [name: it] }
+            else if (url.endsWith('/api/game/versions')) response = (FINAL_GAMES +
+                    ['26.4-snapshot', 'Fabric', 'Forge', 'NeoForge', 'Client', 'Server', 'Java 17', 'Java 21', 'Java 25'])
+                    .findAll { it != unavailableCurseForgeTag }.collect { [name: it] }
             else if (url.endsWith('/user')) response = [:]
             else throw new AssertionError("Unexpected request ${method} ${url}")
             new HttpResult(200, CatalogTools.json(response))

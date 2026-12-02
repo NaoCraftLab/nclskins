@@ -245,21 +245,28 @@ abstract class AssembleReleaseTask extends DefaultTask {
         expected
     }
 
+    static List<String> publicationGameVersions(Map target) {
+        if (CatalogTools.isEarlyReleaseTarget(target)) {
+            return [CatalogTools.minecraftCompileVersion(target)]
+        }
+        target.compatibility instanceof Map
+                ? (target.compatibility.minecraftVersions as List).collect { it.toString() }
+                : [target.minecraft.version.toString()]
+    }
+
     static Map publicationTarget(Map catalog, Map target, Map release, Map asset, Map sourcesAsset) {
         if (target.releaseEligible != true) {
             throw new IllegalArgumentException(
                     "${target.id}: non-release-eligible target cannot enter publication metadata")
         }
         String loader = target.loader.id.toString()
-        List<String> gameVersions = target.compatibility instanceof Map
-                ? (target.compatibility.minecraftVersions as List).collect { it.toString() }
-                : [target.minecraft.version.toString()]
+        List<String> gameVersions = publicationGameVersions(target)
         List<Map> modrinthDependencies = []
         List<Map> curseForgeDependencies = []
-        (catalog.publicationDependencies as Map).values().findAll { Object raw ->
-            (raw as Map).loaders.contains(loader)
-        }.each { Object raw ->
-            Map dependency = raw as Map
+        (catalog.publicationDependencies as Map).values().findAll { Map dependency ->
+            dependency.loaders.contains(loader) &&
+                    (dependency.modId != 'cpm' || CatalogTools.cpmArtifact(catalog, target, true) != null)
+        }.each { Map dependency ->
             modrinthDependencies.add([
                     projectId: dependency.platforms.modrinth.projectId,
                     type: dependency.type
@@ -270,7 +277,7 @@ abstract class AssembleReleaseTask extends DefaultTask {
                     type: dependency.type
             ])
         }
-        [
+        Map publication = [
                 id           : target.id,
                 name         : PublicationSupport.publicationName(
                         release.version.toString(), target.minecraft.version.toString(), loader),
@@ -284,6 +291,11 @@ abstract class AssembleReleaseTask extends DefaultTask {
                 asset        : asset,
                 sourcesAsset : sourcesAsset
         ]
+        if (CatalogTools.isEarlyReleaseTarget(target)) {
+            publication.releaseStage = target.releaseStage
+            publication.runtimeVersion = target.minecraft.runtimeVersion
+        }
+        publication
     }
 
     static void requireUniqueArtifactContents(List<Map> targets) {

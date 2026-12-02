@@ -45,11 +45,15 @@ final class ExtractionScrollController extends GuiExtraction.ScrollAreaHost {
             double mouseY,
             double horizontalAmount,
             double verticalAmount) {
-        if (surface.isEmpty()) {
+        if (surface.isEmpty() || !GuiExtraction.isVisible(this)) {
             return false;
         }
         double amount = dominantAmount(horizontalAmount, verticalAmount);
-        return amount != 0.0 && super.mouseScrolled(mouseX, mouseY, 0.0, amount);
+        if (amount == 0.0) {
+            return false;
+        }
+        setScrollAmount(scrollAmount() - amount * wheelStep);
+        return true;
     }
 
     Optional<String> surfaceId() {

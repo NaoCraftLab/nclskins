@@ -41,6 +41,8 @@ class OptionalCompileReferenceTest {
     void experimentalTargetResolvesDonorPinsButRemainsOutsideReleaseSelection() {
         Map catalog = CatalogTools.loadCatalog(repository)
         Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')
+        target.releaseEligible = false
+        target.remove('releaseStage')
 
         assertEquals(13, catalog.targets.size())
         assertEquals(12, CatalogTools.releaseTargets(catalog).size())
@@ -49,11 +51,11 @@ class OptionalCompileReferenceTest {
         assertEquals('fabric-26.3', CatalogTools.optionalCompileTargetId(catalog, target, 'fancymenu'))
         assertEquals('fabric-26.3', CatalogTools.optionalCompileTargetId(catalog, target, 'waveycapes'))
         assertEquals('fabric-26.4', CatalogTools.optionalCompileTargetId(catalog, target, 'cpm'))
-        assertEquals('26.4-snapshot-10', CatalogTools.minecraftCompileVersion(target))
-        assertEquals('26.4-alpha.10', CatalogTools.minecraftExperimentalRuntimeVersion(
+        assertEquals('26.4-pre-3', CatalogTools.minecraftCompileVersion(target))
+        assertEquals('26.4-pre.3', CatalogTools.minecraftExperimentalRuntimeVersion(
                 target.minecraft.version, CatalogTools.minecraftCompileVersion(target)))
-        assertEquals('26.4-alpha.10', target.minecraft.runtimeVersion)
-        assertEquals('>=26.4-alpha.10', target.minecraft.predicate)
+        assertEquals('26.4-pre.3', target.minecraft.runtimeVersion)
+        assertEquals('>=26.4-pre.3', target.minecraft.predicate)
         assertFalse(catalog.optionalDependencies.fancymenu.versions.containsKey(target.id))
         assertFalse(catalog.optionalDependencies.waveycapes.artifacts.containsKey(target.id))
         assertEquals([], catalog.optionalDependencies.fancymenu.runtimeArtifacts[target.id])
@@ -68,6 +70,8 @@ class OptionalCompileReferenceTest {
          knownExactPin: 'ambiguous or incompatible fancymenu', claimedRuntime: 'cannot have runtime artifacts'].each { mutation, expected ->
             Map catalog = CatalogTools.loadCatalog(repository)
             Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')
+            target.releaseEligible = false
+            target.remove('releaseStage')
             Map fancy = catalog.optionalDependencies.fancymenu
             switch (mutation) {
                 case 'promote': target.releaseEligible = true; break

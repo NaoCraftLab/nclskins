@@ -25,7 +25,7 @@ final class CatalogTools {
         'sourceLayout', 'capabilities', 'metadata', 'artifact', 'epochProfile',
         'loaderProfile', 'integrationProfile', 'buildProfile', 'releaseEligible'
     ] as Set
-    static final Set<String> TARGET_KEYS = REQUIRED_TARGET_KEYS + ['compatibility', 'compileOnlyOptionalReferences'] as Set
+    static final Set<String> TARGET_KEYS = REQUIRED_TARGET_KEYS + ['compatibility', 'compileOnlyOptionalReferences', 'releaseStage', 'loomVersion'] as Set
     private static final Set<String> COMPILE_REFERENCE_MODS = ['fancymenu', 'waveycapes'] as Set
     static final Set<String> MOD_KEYS = [
             'id', 'name', 'group', 'license', 'localization', 'descriptions', 'contact', 'links', 'platforms',
@@ -124,9 +124,28 @@ final class CatalogTools {
         "${minecraft}-${phase}.${match.group(2)}".toString()
     }
 
+    static boolean isEarlyReleaseTarget(Map target) {
+        Map minecraft = target.minecraft instanceof Map ? target.minecraft as Map : [:]
+        String runtime = minecraftExperimentalRuntimeVersion('26.4', minecraft.compileVersion?.toString() ?: '')
+        target.releaseStage == 'early' && target.releaseEligible == true &&
+                target.id == 'fabric-26.4' && target.loader?.id == 'fabric' &&
+                minecraft.version == '26.4' && minecraft.epoch == '26.4' &&
+                minecraft.compileVersion ==~ /26\.4-(pre|rc)-[0-9]+/ &&
+                runtime != null && minecraft.runtimeVersion == runtime &&
+                minecraft.minimumRuntimeVersion == runtime && minecraft.predicate == ">=${runtime}" &&
+                !target.containsKey('compatibility') &&
+                target.compileOnlyOptionalReferences == [fancymenu: 'fabric-26.3', waveycapes: 'fabric-26.3']
+    }
+
     static List<Map> releaseTargets(Map catalog) {
         (catalog.targets as List<Map>).findAll { Map target ->
+            if (isEarlyReleaseTarget(target)) {
+                validateOptionalCompileReferences(catalog, target)
+                cpmArtifact(catalog, target, false)
+                return true
+            }
             target.releaseEligible == true && !target.containsKey('compileOnlyOptionalReferences') &&
+                    !target.containsKey('releaseStage') && !target.minecraft?.compileVersion &&
                     !(catalog.optionalDependencies?.cpm?.compileOnlyArtifacts?.containsKey(target.id))
         }
     }
@@ -140,11 +159,17 @@ final class CatalogTools {
             if (cpm.artifacts.containsKey(id) || cpm.versions.containsKey(id)) {
                 throw new IllegalArgumentException("${id}: CPM compile-only and runtime pins overlap")
             }
-            if (id != 'fabric-26.4' || target.releaseEligible != false || target.loader.id != 'fabric' ||
+            if (id != 'fabric-26.4' || target.loader.id != 'fabric' ||
+                    (target.releaseEligible != false && !isEarlyReleaseTarget(target)) ||
                     minecraftExperimentalRuntimeVersion(target.minecraft.version.toString(), minecraftCompileVersion(target)) == null) {
-                throw new IllegalArgumentException("${id}: CPM compile-only pin requires the experimental Fabric target")
+                throw new IllegalArgumentException("${id}: CPM compile-only pin requires the experimental or explicitly early Fabric target")
             }
-            if (!reference.versionId) throw new IllegalArgumentException("${id}: missing CPM compile-only pin")
+            if ((reference.keySet() as Set) != ['versionId', 'file', 'sha512'] as Set ||
+                    !(reference.versionId ==~ /[A-Za-z0-9]{8}/) ||
+                    !(reference.file ==~ /CustomPlayerModels[A-Za-z0-9.\-]+\.jar/) ||
+                    !(reference.sha512 ==~ /[0-9a-f]{128}/)) {
+                throw new IllegalArgumentException("${id}: invalid CPM compile-only pin")
+            }
             return runtime ? null : reference
         }
         if (!exact?.versionId || exact.versionId != cpm.versions[id]) {
@@ -163,7 +188,7 @@ final class CatalogTools {
         if (!target.containsKey('compileOnlyOptionalReferences')) return [:]
         Object raw = target.compileOnlyOptionalReferences
         if (!(raw instanceof Map) || !raw || !COMPILE_REFERENCE_MODS.containsAll(raw.keySet())
-                || target.id != 'fabric-26.4' || target.releaseEligible != false || target.loader?.id != 'fabric'
+                || target.id != 'fabric-26.4' || (target.releaseEligible != false && !isEarlyReleaseTarget(target)) || target.loader?.id != 'fabric'
                 || minecraftExperimentalRuntimeVersion(target.minecraft?.version?.toString() ?: '',
                         target.minecraft?.compileVersion?.toString() ?: '') == null) {
             throw new IllegalArgumentException("${target.id}: optional compile references require an experimental Fabric target and recognized mods")
