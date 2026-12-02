@@ -4,6 +4,7 @@
 - Official source: Minecraft texture CDN (`https://textures.minecraft.net`)
 - Retrieved: 2026-09-03 (existing assets); 2026-09-29 (Hero, Twisted, Aurora)
 - Snow Golem retrieved: 2026-12-02; Java Edition issuance: https://www.minecraft.net/en-us/article/the-humblers-awaken-out-today
+- `assets/mojang_account_events/textures/entity/cape/snow_golem.png`: https://www.minecraft.net/en-us/article/the-humblers-awaken
 
 Publication references for the additions retrieved on 2026-09-29:
 
