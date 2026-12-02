@@ -75,6 +75,9 @@ tasks.named('test', Test) {
     def receiptTestKitRoot = project.layout.buildDirectory.dir('test-kit/receipts')
     localState.register(receiptTestKitRoot)
     systemProperty 'nclskins.receiptTestKitRoot', receiptTestKitRoot.get().asFile.absolutePath
+    def metadataTestKitRoot = project.layout.buildDirectory.dir('test-kit/metadata')
+    localState.register(metadataTestKitRoot)
+    systemProperty 'nclskins.metadataTestKitRoot', metadataTestKitRoot.get().asFile.absolutePath
 }
 
 dependencies {
