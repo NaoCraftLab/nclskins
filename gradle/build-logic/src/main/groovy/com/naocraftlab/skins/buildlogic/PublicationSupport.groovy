@@ -295,7 +295,7 @@ final class PublicationSupport {
             return [action: 'skip', reason: 'exact publication exists', remoteId: normalizedId(coordinate)]
         }
 
-        Set<String> desiredGames = desired.gameVersions as Set<String>
+        Set<String> desiredGames = platformGameVersions(platform, desired) as Set<String>
         List<Map> overlapping = remoteEntries.findAll { Map remote ->
                     normalizedChannel(platform, remote) == desired.channel &&
                     normalizedVersion(platform, remote) == desired.versionNumber &&
@@ -367,7 +367,7 @@ final class PublicationSupport {
         if (normalizedVersion(platform, remote) != desired.versionNumber) {
             mismatches.add('version number differs')
         }
-        if (normalizedGames(platform, remote) != (desired.gameVersions as Set<String>)) {
+        if (normalizedGames(platform, remote) != (platformGameVersions(platform, desired) as Set<String>)) {
             mismatches.add('game versions differ')
         }
         if (normalizedLoaders(platform, remote) != expectedRemoteLoaders(platform, desired)) {
@@ -424,8 +424,15 @@ final class PublicationSupport {
         ]
     }
 
+    private static List<String> platformGameVersions(String platform, Map target) {
+        if (platform == 'curseforge' && target.releaseStage == 'early' && validPublicationGameVersions(target)) {
+            return ['26.4-snapshot']
+        }
+        target.gameVersions as List<String>
+    }
+
     static Map curseForgeMetadata(Map manifest, Map target) {
-        List<String> gameVersionNames = new ArrayList<>(target.gameVersions as List)
+        List<String> gameVersionNames = new ArrayList<>(platformGameVersions('curseforge', target))
         if (target.kind == 'server-plugin') {
             gameVersionNames.add('Server')
         } else {

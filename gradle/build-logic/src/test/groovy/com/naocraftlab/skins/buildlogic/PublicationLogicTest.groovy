@@ -5,6 +5,8 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import org.gradle.testfixtures.ProjectBuilder
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -418,6 +420,29 @@ final class PublicationLogicTest {
                 'curseforge', target, [parent, sources, duplicate]).action)
         assertEquals('conflict', PublicationSupport.classify(
                 'curseforge', target, [sources]).action)
+    }
+
+    @Test
+    void earlyCurseForgeReadbackRecognizesItsBucketWithoutAcceptingAnotherCoordinate() {
+        Map target = desired('fabric-26.4')
+        Map parent = exactCurseForge(target)
+        Map child = exactCurseForgeSources(target)
+        assertEquals('skip', PublicationSupport.classify('curseforge', target, [parent, child]).action)
+        Map stale = parent + [gameVersions: ['26.4-pre-3', 'Fabric', 'Client', 'Server', 'Java 25']]
+        assertEquals('update-metadata', PublicationSupport.classify('curseforge', target, [stale, child]).action)
+        Map other = parent + [displayName: "${target.versionNumber}+other-fabric"]
+        assertEquals('conflict', PublicationSupport.classify('curseforge', target, [other]).action)
+    }
+
+    @Test
+    void finalTargetsKeepTheirProviderGameVersionsAndTags() {
+        Map manifest = [platforms: catalog.mod.platforms, releaseNotes: [text: 'notes']]
+        ['fabric-26.2': 'Fabric', 'neoforge-26.2': 'NeoForge'].each { id, loader ->
+            Map target = desired(id)
+            assertEquals(['26.2'], PublicationSupport.modrinthMetadata(manifest, target).game_versions)
+            assertEquals(['26.2', loader, 'Client', 'Server', 'Java 25'],
+                    PublicationSupport.curseForgeMetadata(manifest, target).gameVersionNames)
+        }
     }
 
     @Test
@@ -1211,8 +1236,9 @@ final class PublicationLogicTest {
         } finally { server.stop(0) }
     }
 
-    @Test
-    void curseForgeUploadSendsProductionThenSourcesChild() {
+    @ParameterizedTest
+    @CsvSource(['fabric-1.20.1,1.20.1,17', 'fabric-26.4,26.4-snapshot,25'])
+    void curseForgeUploadSendsProductionThenSourcesChild(String id, String game, int javaRelease) {
         HttpServer server = HttpServer.create(new InetSocketAddress('127.0.0.1', 0), 0)
         List<String> authentication = new CopyOnWriteArrayList<>()
         List<String> requests = new CopyOnWriteArrayList<>()
@@ -1227,7 +1253,7 @@ final class PublicationLogicTest {
             LocalApiPublishTask task = ProjectBuilder.builder().build().tasks.create(
                     'localCurseForgeUpload', LocalApiPublishTask)
             task.base = "http://127.0.0.1:${server.address.port}"
-            Map target = desired('fabric-1.20.1')
+            Map target = desired(id)
             Map manifest = [releaseNotes: [text: 'Changes\n'], platforms: catalog.mod.platforms]
             File artifact = new File(directory, target.asset.file.toString())
             File sources = new File(directory, target.sourcesAsset.file.toString())
@@ -1240,7 +1266,8 @@ final class PublicationLogicTest {
                     manifest, target, sources, '101', 'curse-upload-token'))
             assertEquals(['curse-upload-token', 'curse-upload-token'], authentication)
             assertEquals(2, requests.size())
-            assertTrue(requests[0].contains('"gameVersionNames":["1.20.1","Fabric","Client","Server","Java 17"]'))
+            String expectedTags = JsonOutput.toJson([game, 'Fabric', 'Client', 'Server', "Java ${javaRelease}"])
+            assertTrue(requests[0].contains('"gameVersionNames":' + expectedTags))
             assertTrue(requests[0].contains("filename=\"${artifact.name}\""))
             assertFalse(requests[0].contains(target.sourcesAsset.file.toString()))
             assertTrue(requests[1].contains('"parentFileID":101'))
@@ -1404,7 +1431,7 @@ final class PublicationLogicTest {
     private static Map exactCurseForge(Map target) {
         [
                 id: 42, displayName: target.name, releaseType: 2,
-                gameVersions: (target.gameVersions as List) +
+                gameVersions: (target.id == 'fabric-26.4' ? ['26.4-snapshot'] : target.gameVersions as List) +
                         [PublicationSupport.loaderDisplayName(target.loader), 'Client', 'Server',
                          "Java ${target.javaRelease}"],
                 fileName: target.asset.file,
