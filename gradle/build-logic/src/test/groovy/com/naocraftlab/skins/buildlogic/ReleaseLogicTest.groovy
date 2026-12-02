@@ -280,7 +280,13 @@ final class ReleaseLogicTest {
                 repository, '.github/workflows/publish-update-catalog.yml').text
 
         assertTrue(pages.contains('workflow_call:'))
-        assertTrue(pages.contains('ref: ${{ inputs.catalog_source_commit || github.sha }}'))
+        assertTrue(pages.contains('ref: ${{ github.sha }}'))
+        assertTrue(pages.contains('SOURCE_COMMIT: ${{ github.sha }}'))
+        assertTrue(pages.contains('CALLER_CATALOG_COMMIT: ${{ inputs.catalog_source_commit }}'))
+        assertFalse(pages.contains('ref: ${{ inputs.catalog_source_commit'))
+        assertEquals(1, pages.count('uses: actions/checkout@'))
+        assertTrue(pages.contains('fetch-depth: 0'))
+        assertTrue(pages.contains('persist-credentials: false'))
         assertFalse(pages.contains("github.event_name == 'workflow_call'"))
         assertTrue(pages.contains('workflow_dispatch:'))
         assertTrue(pages.contains('group: github-pages-update-catalog'))

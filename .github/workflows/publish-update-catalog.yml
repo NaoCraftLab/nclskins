@@ -29,10 +29,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Check out pinned catalog source
+      - name: Check out pinned pipeline source
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          ref: ${{ inputs.catalog_source_commit || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -52,7 +52,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           NCLSKINS_CATALOG_WORKFLOW: 'true'
-          SOURCE_COMMIT: ${{ inputs.catalog_source_commit || github.sha }}
+          SOURCE_COMMIT: ${{ github.sha }}
           CALLER_CATALOG_COMMIT: ${{ inputs.catalog_source_commit }}
           EVENT_NAME: ${{ github.event_name }}
           EVENT_REF: ${{ github.ref }}

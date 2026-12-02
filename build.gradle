@@ -92,10 +92,13 @@ tasks.register('setVersion') {
 tasks.register('generateUpdateCatalog', GenerateUpdateCatalogTask) {
     group = 'release setup'
     description = 'Generates the deterministic GitHub Pages update catalog from a release inventory.'
-    delegate.catalogFile.set(layout.projectDirectory.file('gradle/targets.json'))
+    boolean live = workflowSnapshot.get()
+    if (!live) {
+        delegate.catalogFile.set(layout.projectDirectory.file('gradle/targets.json'))
+    }
     if (requestedUpdateCatalogInventory != null) {
         inventoryFile.set(file(requestedUpdateCatalogInventory))
-    } else if (!workflowSnapshot.get()) {
+    } else if (!live) {
         inventoryFile.set(layout.buildDirectory.file('update-catalog/releases.json'))
     }
     if (requestedUpdateCatalogOutput != null) {

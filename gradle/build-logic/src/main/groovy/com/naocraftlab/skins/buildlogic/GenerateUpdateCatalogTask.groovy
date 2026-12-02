@@ -14,6 +14,7 @@ import java.nio.file.StandardCopyOption
 @CacheableTask
 abstract class GenerateUpdateCatalogTask extends DefaultTask {
     @InputFile
+    @Optional
     @PathSensitive(PathSensitivity.RELATIVE)
     abstract RegularFileProperty getCatalogFile()
 
@@ -42,13 +43,18 @@ abstract class GenerateUpdateCatalogTask extends DefaultTask {
         outputs.upToDateWhen { !workflowSnapshot.get() }
     }
 
-    void admitSource() {
+    private String admitCatalogCommit() {
         File root = repositoryDirectory.get().asFile
         String source = sourceCommit.getOrElse('')
         String caller = callerCatalogCommit.getOrElse('')
         if (!(source ==~ /[0-9a-f]{40}/) ||
-                (!caller && (eventName.getOrElse('') != 'workflow_dispatch' || eventRef.getOrElse('') != 'refs/heads/main')) ||
-                (caller && caller != source) || ReleaseSelection.git(root, ['rev-parse', 'HEAD']).trim() != source) {
+                ReleaseSelection.git(root, ['rev-parse', 'HEAD']).trim() != source) {
+            throw new IllegalStateException('Invalid pinned catalog pipeline source')
+        }
+        String catalog = caller ?: source
+        if ((!caller && (eventName.getOrElse('') != 'workflow_dispatch' || eventRef.getOrElse('') != 'refs/heads/main')) ||
+                !(catalog ==~ /[0-9a-f]{40}/) ||
+                ReleaseSelection.git(root, ['rev-parse', '--verify', "${catalog}^{commit}"]).trim() != catalog) {
             throw new IllegalStateException('Invalid pinned current-main catalog source')
         }
         String main = branchTransport != null ? branchTransport.call('main') :
@@ -56,8 +62,9 @@ abstract class GenerateUpdateCatalogTask extends DefaultTask {
                         'https://api.github.com/repos/' + repositoryName() + '/git/ref/heads/main',
                         System.getenv('GITHUB_TOKEN')).body as byte[]).object?.sha
         if (!(main ==~ /[0-9a-f]{40}/)) throw new IllegalStateException('Invalid current-main snapshot')
-        if (!caller && source != main) throw new IllegalStateException('Manual current-main source drifted')
-        if (caller && source != main) ReleaseSelection.git(root, ['merge-base', '--is-ancestor', source, main])
+        if (!caller && catalog != main) throw new IllegalStateException('Manual current-main source drifted')
+        if (catalog != main) ReleaseSelection.git(root, ['merge-base', '--is-ancestor', catalog, main])
+        catalog
     }
 
     String repositoryName() {
@@ -74,16 +81,18 @@ abstract class GenerateUpdateCatalogTask extends DefaultTask {
 
     @TaskAction
     void generate() {
-        Path catalogPath = validateInput(catalogFile.get().asFile.toPath(), 'catalog')
-        if (workflowSnapshot.get()) admitSource()
+        boolean live = workflowSnapshot.get()
+        String catalogCommit = live ? admitCatalogCommit() : null
+        Path catalogPath = live ? null : validateInput(catalogFile.get().asFile.toPath(), 'catalog')
         Path inventoryPath = inventoryFile.present ? validateInput(inventoryFile.get().asFile.toPath(), 'inventory') : null
-        if (!workflowSnapshot.get() && inventoryPath == null) throw new IllegalArgumentException('Missing release inventory')
+        if (!live && inventoryPath == null) throw new IllegalArgumentException('Missing release inventory')
         Path allowedRoot = allowedOutputRoot.get().asFile.toPath().toAbsolutePath().normalize()
         Path output = outputDirectory.get().asFile.toPath().toAbsolutePath().normalize()
         validateOutput(allowedRoot, output, [catalogPath, inventoryPath].findAll { it != null })
 
-        Map catalog = CatalogTools.loadJson(catalogPath)
-        byte[] inventoryBytes = workflowSnapshot.get() ? groovy.json.JsonOutput.toJson(
+        Map catalog = live ? ReleaseSelection.catalogAtRef(repositoryDirectory.get().asFile, catalogCommit) :
+                CatalogTools.loadJson(catalogPath)
+        byte[] inventoryBytes = live ? groovy.json.JsonOutput.toJson(
                 GithubReleaseInventory.snapshot(inventoryTransport ?: { int page ->
                     ReleaseHttp.readGithub('https://api.github.com/repos/' + repositoryName() +
                             "/releases?per_page=100&page=${page}", System.getenv('GITHUB_TOKEN'))

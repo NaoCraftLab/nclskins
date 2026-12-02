@@ -9,28 +9,54 @@ import static org.junit.jupiter.api.Assertions.*
 final class WorkflowTaskTest {
     @TempDir File root
 
-    @Test void pagesAdmissionRunsBeforeInventoryOrOutputMutation() {
+    @Test void pagesAdmissionRejectsForeignRefsAndMismatchedSourceBeforeInventoryOrOutputMutation() {
+        File catalog = new File(root, 'gradle/targets.json')
+        catalog.parentFile.mkdirs()
+        catalog.text = '{"targets":[]}'
+        ReleaseSelection.git(root, ['init', '-q', '-b', 'main'])
+        String main = commitCatalog('main')
+        ReleaseSelection.git(root, ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                '-c', 'tag.gpgSign=false', 'tag', '-am', 'catalog alias', 'catalog-alias'])
+        String catalogAlias = ReleaseSelection.git(root, ['rev-parse', 'catalog-alias']).trim()
+        ReleaseSelection.git(root, ['checkout', '-qb', 'foreign'])
+        catalog.text = '{"targets":[],"foreign":true}'
+        String foreignCatalog = commitCatalog('catalog outside main')
+        ReleaseSelection.git(root, ['checkout', '-qb', 'release/1.4.0', main])
+        catalog.text = '{"targets":[],"release":true}'
+        String release = commitCatalog('pipeline source outside main')
+
         def project = ProjectBuilder.builder().withProjectDir(root).build()
         def task = project.tasks.create('site', GenerateUpdateCatalogTask)
-        File catalog = new File(root, 'targets.json')
-        catalog.text = '{"targets":[]}'
-        File inventory = new File(root, 'inventory.json')
-        inventory.text = '[]'
         File output = new File(root, 'build/site')
         output.mkdirs()
         new File(output, 'old').text = 'deployed predecessor'
-        task.catalogFile.set(catalog)
-        task.inventoryFile.set(inventory)
         task.outputDirectory.set(output)
         task.allowedOutputRoot.set(new File(root, 'build'))
         task.workflowSnapshot.set(true)
-        task.sourceCommit.set('a' * 40)
-        task.repositoryDirectory.set(root)
+        task.sourceCommit.set(release)
+        task.callerCatalogCommit.set('')
         task.eventName.set('workflow_dispatch')
         task.eventRef.set('refs/heads/other')
+        task.branchTransport = { String branch -> main }
         int reads = 0
         task.inventoryTransport = { int page -> reads++; [status: 200, headers: [:], body: '[]'.bytes] }
-        assertThrows(IllegalStateException) { task.generate() }
+        assertEquals('Invalid pinned current-main catalog source',
+                assertThrows(IllegalStateException) { task.generate() }.message)
+
+        task.eventName.set('push')
+        task.eventRef.set('refs/tags/1.4.0-beta.4')
+        task.callerCatalogCommit.set(foreignCatalog)
+        assertTrue(assertThrows(IllegalStateException) { task.generate() }.message.startsWith(
+                "git merge-base --is-ancestor ${foreignCatalog} ${main} failed:"))
+
+        task.callerCatalogCommit.set(catalogAlias)
+        assertEquals('Invalid pinned current-main catalog source',
+                assertThrows(IllegalStateException) { task.generate() }.message)
+
+        task.callerCatalogCommit.set(main)
+        task.sourceCommit.set(foreignCatalog)
+        assertEquals('Invalid pinned catalog pipeline source',
+                assertThrows(IllegalStateException) { task.generate() }.message)
         assertEquals(0, reads)
         assertEquals('deployed predecessor', new File(output, 'old').text)
     }
@@ -50,24 +76,24 @@ final class WorkflowTaskTest {
 
     @Test void livePagesSnapshotPreservesModBytesAcrossPluginOnlyAndFailsClosedAtBoundary() {
         def project = ProjectBuilder.builder().withProjectDir(root).build()
-        File catalog = new File(root, 'targets.json')
+        File catalog = new File(root, 'gradle/targets.json')
+        catalog.parentFile.mkdirs()
         Map data = CatalogTools.loadCatalog(new File(System.getProperty('repositoryRoot', '../..')))
         CatalogTools.selectTarget(data, 'neoforge-26.3').releaseEligible = false
         catalog.text = CatalogTools.json(data)
         ReleaseSelection.git(root, ['init', '-q', '-b', 'main'])
-        ReleaseSelection.git(root, ['add', '.'])
-        ReleaseSelection.git(root, ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
-                '-c', 'commit.gpgsign=false', 'commit', '-qm', 'catalog'])
-        String sha = ReleaseSelection.git(root, ['rev-parse', 'HEAD']).trim()
+        String sha = commitCatalog('catalog')
+        String advanced = commitCatalog('main advanced')
+        ReleaseSelection.git(root, ['checkout', '--detach', sha])
         def task = project.tasks.create('liveCatalog', GenerateUpdateCatalogTask)
         File output = new File(root, 'build/site')
-        task.catalogFile.set(catalog)
         task.outputDirectory.set(output)
         task.allowedOutputRoot.set(new File(root, 'build'))
         task.workflowSnapshot.set(true)
-        task.repositoryDirectory.set(root)
         task.sourceCommit.set(sha)
-        task.callerCatalogCommit.set(sha)
+        task.callerCatalogCommit.set('')
+        task.eventName.set('workflow_dispatch')
+        task.eventRef.set('refs/heads/main')
         task.branchTransport = { String branch -> sha }
         def asset = { String name -> [name: name, browser_download_url:
                 'https://github.com/NaoCraftLab/nclskins/releases/download/1.0.0/' + name.replace('+', '%2B')] }
@@ -90,12 +116,20 @@ final class WorkflowTaskTest {
                 page == 1 ? (1..100).collect { [id: it] } : [[id: 101]]).bytes] }
         assertThrows(IllegalArgumentException) { task.generate() }
         assertArrayEquals(before, common.bytes)
-        task.sourceCommit.set('0' * 40)
+        task.branchTransport = { String branch -> advanced }
         int rejectedReads = 0
         task.inventoryTransport = { int page -> rejectedReads++; throw new AssertionError('inventory must not run') }
-        assertThrows(IllegalStateException) { task.generate() }
+        assertEquals('Manual current-main source drifted',
+                assertThrows(IllegalStateException) { task.generate() }.message)
         assertEquals(0, rejectedReads)
         assertArrayEquals(before, common.bytes)
+    }
+
+    private String commitCatalog(String message) {
+        ReleaseSelection.git(root, ['add', 'gradle/targets.json'])
+        ReleaseSelection.git(root, ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', message])
+        ReleaseSelection.git(root, ['rev-parse', 'HEAD']).trim()
     }
 
     private static byte[] zip(Map<String, String> files) {
