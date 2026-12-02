@@ -1,3 +1,15 @@
+## 1.4.0-beta.4
+
+### Added
+
+- **Snow Golem cape in the built-in resource pack**
+    - Added the cape to the `Minecraft Events and Promotions` collection
+    - The official cape is awarded for redeeming the code `ALWAYSFROSTY` in Minecraft Dungeons II from December 1 to 31, 2026
+
+### Fixed
+
+- Fixed cases where skins and capes disappeared when switching looks or refreshing appearance
+
 ## 1.3.2
 
 ### Added
