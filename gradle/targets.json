@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 24,
+  "schemaVersion": 25,
   "resourceProducers": {
     "canonicalBlockbench": "compat/resources/canonical/src/main/blockbench"
   },
@@ -758,7 +758,7 @@
         "neoforge-26.1": "3.9.6+26.1-neoforge",
         "fabric-26.2": "3.9.6+26.2-fabric",
         "neoforge-26.2": "3.9.6+26.2-neoforge",
-        "fabric-26.4": "3.9.10+26.4-fabric",
+        "fabric-26.4": "3.9.11+26.4-fabric",
         "fabric-26.3": "3.9.6+26.3-fabric",
         "neoforge-26.3": "3.9.7+26.3-neoforge"
       }
@@ -2889,7 +2889,9 @@
     },
     {
       "id": "fabric-26.4",
-      "releaseEligible": false,
+      "releaseEligible": true,
+      "releaseStage": "early",
+      "loomVersion": "1.19.7",
       "epochProfile": "identifier-extraction-context-authlib12",
       "loaderProfile": "fabric-loader",
       "integrationProfile": "fabric-extraction",
@@ -2897,19 +2899,19 @@
       "path": "targets/26.4/fabric",
       "minecraft": {
         "version": "26.4",
-        "predicate": ">=26.4-alpha.10",
+        "predicate": ">=26.4-pre.3",
         "epoch": "26.4",
-        "compileVersion": "26.4-snapshot-10",
-        "runtimeVersion": "26.4-alpha.10",
-        "minimumRuntimeVersion": "26.4-alpha.10"
+        "compileVersion": "26.4-pre-3",
+        "runtimeVersion": "26.4-pre.3",
+        "minimumRuntimeVersion": "26.4-pre.3"
       },
       "loader": {
         "id": "fabric",
         "version": "0.20.1",
         "predicate": ">=0.20.1",
-        "apiVersion": "0.166.3+26.4",
-        "apiPredicate": ">=0.166.3+26.4",
-        "modMenuVersion": "22.0.0-alpha.7"
+        "apiVersion": "0.168.1+26.4",
+        "apiPredicate": ">=0.168.1+26.4",
+        "modMenuVersion": "22.0.0-alpha.8"
       },
       "java": {
         "release": 25,

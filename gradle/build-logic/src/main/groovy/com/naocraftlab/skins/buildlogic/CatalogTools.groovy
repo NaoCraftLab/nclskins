@@ -25,7 +25,7 @@ final class CatalogTools {
         'sourceLayout', 'capabilities', 'metadata', 'artifact', 'epochProfile',
         'loaderProfile', 'integrationProfile', 'buildProfile', 'releaseEligible'
     ] as Set
-    static final Set<String> TARGET_KEYS = REQUIRED_TARGET_KEYS + ['compatibility', 'compileOnlyOptionalReferences'] as Set
+    static final Set<String> TARGET_KEYS = REQUIRED_TARGET_KEYS + ['compatibility', 'compileOnlyOptionalReferences', 'releaseStage', 'loomVersion'] as Set
     private static final Set<String> COMPILE_REFERENCE_MODS = ['fancymenu', 'waveycapes'] as Set
     static final Set<String> MOD_KEYS = [
             'id', 'name', 'group', 'license', 'localization', 'descriptions', 'contact', 'links', 'platforms',
@@ -124,9 +124,27 @@ final class CatalogTools {
         "${minecraft}-${phase}.${match.group(2)}".toString()
     }
 
+    static boolean isEarlyReleaseTarget(Map target) {
+        Map minecraft = target.minecraft instanceof Map ? target.minecraft as Map : [:]
+        String runtime = minecraftExperimentalRuntimeVersion('26.4', minecraft.compileVersion?.toString() ?: '')
+        target.releaseStage == 'early' && target.releaseEligible == true &&
+                target.id == 'fabric-26.4' && target.loader?.id == 'fabric' &&
+                minecraft.version == '26.4' && minecraft.epoch == '26.4' &&
+                minecraft.compileVersion ==~ /26\.4-(pre|rc)-[0-9]+/ &&
+                runtime != null && minecraft.runtimeVersion == runtime &&
+                minecraft.minimumRuntimeVersion == runtime && minecraft.predicate == ">=${runtime}" &&
+                !target.containsKey('compatibility') &&
+                target.compileOnlyOptionalReferences == [fancymenu: 'fabric-26.3', waveycapes: 'fabric-26.3']
+    }
+
     static List<Map> releaseTargets(Map catalog) {
         (catalog.targets as List<Map>).findAll { Map target ->
-            target.releaseEligible == true && !target.containsKey('compileOnlyOptionalReferences')
+            if (isEarlyReleaseTarget(target)) {
+                validateOptionalCompileReferences(catalog, target)
+                return true
+            }
+            target.releaseEligible == true && !target.containsKey('compileOnlyOptionalReferences') &&
+                    !target.containsKey('releaseStage') && !target.minecraft?.compileVersion
         }
     }
 
@@ -140,7 +158,7 @@ final class CatalogTools {
         if (!target.containsKey('compileOnlyOptionalReferences')) return [:]
         Object raw = target.compileOnlyOptionalReferences
         if (!(raw instanceof Map) || !raw || !COMPILE_REFERENCE_MODS.containsAll(raw.keySet())
-                || target.id != 'fabric-26.4' || target.releaseEligible != false || target.loader?.id != 'fabric'
+                || target.id != 'fabric-26.4' || (target.releaseEligible != false && !isEarlyReleaseTarget(target)) || target.loader?.id != 'fabric'
                 || minecraftExperimentalRuntimeVersion(target.minecraft?.version?.toString() ?: '',
                         target.minecraft?.compileVersion?.toString() ?: '') == null) {
             throw new IllegalArgumentException("${target.id}: optional compile references require an experimental Fabric target and recognized mods")
@@ -530,7 +548,7 @@ final class CatalogTools {
                 'optionalDependencies', 'publicationDependencies',
                 'serverPlugin', 'serverPluginRuntimes', 'serverPluginTopologies', 'targets'
         ] as Set
-        if (catalog.schemaVersion != 24) {
+        if (catalog.schemaVersion != 25) {
             errors.add("unsupported schemaVersion: ${catalog.schemaVersion}")
         }
         if ((catalog.keySet() as Set) != expectedTop) {
@@ -935,6 +953,14 @@ final class CatalogTools {
             if (!(target.releaseEligible instanceof Boolean)) {
                 errors.add("${target.id}: releaseEligible must be a boolean")
             }
+            if (target.containsKey('loomVersion') &&
+                    (target.id != 'fabric-26.4' || loader != 'fabric' || minecraftDeclaration.compileVersion == null ||
+                    !(target.loomVersion instanceof String) || !(target.loomVersion ==~ /[0-9]+\.[0-9]+\.[0-9]+/))) {
+                errors.add("${target.id}: invalid target Loom version override")
+            }
+            if (target.containsKey('releaseStage') && !isEarlyReleaseTarget(target)) {
+                errors.add("${target.id}: invalid early releaseStage scope")
+            }
             String compileVersion = minecraftDeclaration.compileVersion?.toString()
             if (compileVersion != null) {
                 String runtimeVersion = minecraftDeclaration.runtimeVersion?.toString()
@@ -948,7 +974,7 @@ final class CatalogTools {
                         minecraftDeclaration.predicate != ">=${expectedRuntimeVersion}") {
                     errors.add("${target.id}: experimental compileVersion must map to its current runtimeVersion and use that version as the explicit lower-only minimumRuntimeVersion predicate")
                 }
-                if (target.releaseEligible != false) {
+                if (target.releaseEligible != false && !isEarlyReleaseTarget(target)) {
                     errors.add("${target.id}: experimental compileVersion target must not be release eligible")
                 }
             }

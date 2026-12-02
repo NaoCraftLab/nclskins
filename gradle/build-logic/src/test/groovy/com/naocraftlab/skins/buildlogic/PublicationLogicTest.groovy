@@ -815,12 +815,12 @@ final class PublicationLogicTest {
             }
             assertTrue(sources.delete())
             new File(directory,
-                    "nclskins-${release.version}+26.4-fabric.jar".toString()).bytes = 'x'.bytes
+                    "nclskins-${release.version}+26.5-fabric.jar".toString()).bytes = 'x'.bytes
             assertThrows(IllegalStateException) {
                 AssembleReleaseTask.validateExistingAssetSet(directory, catalog, release.version)
             }
             assertTrue(new File(directory,
-                    "nclskins-${release.version}+26.4-fabric.jar".toString()).delete())
+                    "nclskins-${release.version}+26.5-fabric.jar".toString()).delete())
             Map secondTarget = CatalogTools.selectTarget(catalog, 'forge-1.20.1')
             File outside = File.createTempFile('nclskins-backfill-symlink-', '.jar')
             try {

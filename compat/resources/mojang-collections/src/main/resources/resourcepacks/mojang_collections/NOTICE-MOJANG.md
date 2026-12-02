@@ -11,6 +11,9 @@ the collection notice records their exact source URLs and checksums.
 The collection-specific `notice-mojang.md` files record factual provenance and checksums. These
 notices do not grant redistribution rights or replace the Minecraft EULA or Usage Guidelines.
 
+This pack also includes the Snow Golem cape original from the Minecraft texture CDN;
+its Java Edition issuance is documented at https://www.minecraft.net/en-us/article/the-humblers-awaken-out-today.
+
 NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
 
 Publisher: NaoCraftLab

@@ -99,6 +99,12 @@ final class UpdateCatalogSite {
                 target.id != expectedId) {
             throw new IllegalArgumentException("${target.id}: native target identity is inconsistent")
         }
+        if (target.containsKey('releaseStage')) {
+            if (!CatalogTools.isEarlyReleaseTarget(target)) {
+                throw new IllegalArgumentException("${target.id}: invalid early native runtime scope")
+            }
+            return [target.minecraft.runtimeVersion.toString()].asImmutable()
+        }
         if (!target.containsKey('compatibility')) {
             return [baseline].asImmutable()
         }

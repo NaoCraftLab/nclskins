@@ -5,14 +5,25 @@ import java.net.Proxy;
 import java.util.concurrent.Executor;
 import net.minecraft.client.renderer.texture.SkinTextureDownloader;
 import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.texture.TextureProvider;
 import net.minecraft.resources.Identifier;
 
 public final class FeatureSkinTextureDownloader extends SkinTextureDownloader {
     private final NativePlayerSkinLifecycle.Registration registration;
+    private TextureProvider<?, ?> provider;
 
     FeatureSkinTextureDownloader(Proxy proxy, TextureManager manager, Executor clientExecutor, Identifier location) {
         super(proxy, manager, clientExecutor);
         registration = NativePlayerSkinLifecycle.registration(location.toString()).orElseThrow();
+    }
+
+    public void rememberProvider(TextureProvider<?, ?> provider) {
+        this.provider = provider;
+    }
+
+    public boolean ownsRegisteredProvider(TextureManager manager, Identifier location) {
+        return registration.location().equals(location.toString())
+                && IdentifierNativeTextureBackend.isRegistered(manager, location, provider);
     }
 
     public boolean mayPublish(Identifier location) {

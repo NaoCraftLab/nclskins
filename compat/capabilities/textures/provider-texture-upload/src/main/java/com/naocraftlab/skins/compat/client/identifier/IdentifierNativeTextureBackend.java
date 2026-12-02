@@ -1,6 +1,10 @@
 package com.naocraftlab.skins.compat.client.identifier;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.naocraftlab.skins.compat.client.identifier.mixin.TextureManagerProviderAccessor;
+import com.naocraftlab.skins.compat.client.identifier.mixin.TextureManagerEntryProviderAccessor;
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.texture.TextureProvider;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
@@ -25,19 +29,27 @@ final class IdentifierNativeTextureBackend {
         try (image) {
             texture = TextureResources.from2dImage(() -> name, image);
         }
+        ExternalTextureProvider provider;
         try {
-            manager.registerProvider(location, new ExternalTextureProvider(texture));
+            provider = new ExternalTextureProvider(texture);
+            manager.registerProvider(location, provider);
         } catch (RuntimeException | Error failure) {
             texture.close();
             throw failure;
         }
         return () -> {
             try {
-                manager.release(location);
+                if (isRegistered(manager, location, provider)) manager.release(location);
             } finally {
                 texture.close();
             }
         };
+    }
+
+    static boolean isRegistered(TextureManager manager, Identifier location, TextureProvider<?, ?> provider) {
+        Object entry = ((TextureManagerProviderAccessor) manager).ncl$getEntries().get(location);
+        return provider != null && entry instanceof TextureManagerEntryProviderAccessor access
+                && access.ncl$getProvider() == provider;
     }
 
     static Download download(Minecraft minecraft, Identifier location, Path staged, String sentinel) {

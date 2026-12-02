@@ -908,9 +908,11 @@ final class SemanticVerifier {
                                 'manager.release(location)']
         markers += implementation == 'identifier-provider-texture-registry'
                 ? ['new FeatureSkinTextureDownloader(', 'TextureResources.from2dImage(',
-                   'manager.registerProvider(location, new ExternalTextureProvider(texture))',
-                   'texture.close()', 'downloader::close']
-                : ['new SkinTextureDownloader(', 'new DynamicTexture(', 'manager.register(location, texture)']
+                   'provider = new ExternalTextureProvider(texture)', 'manager.registerProvider(location, provider)',
+                   'if (isRegistered(manager, location, provider)) manager.release(location)',
+                   'access.ncl$getProvider() == provider', 'texture.close()', 'downloader::close']
+                : ['new SkinTextureDownloader(', 'new DynamicTexture(', 'manager.register(location, texture)',
+                   'nclskins$isRegistered(location, registered)', 'nclskins$textureRegistration(ownership)']
         markers.each { String marker ->
             if (!source.contains(marker)) errors.add("${implementation}: native texture backend lacks required marker '${marker}'")
         }

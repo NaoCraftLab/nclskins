@@ -112,8 +112,14 @@ public final class ResourceLocationTextureRegistry
             resource.registration().retire();
             NativeTextureUploadTracker.forget(resource.texture());
         }
-        Minecraft.getInstance().getTextureManager().release(resource.location());
-        resource.closeStagedFile();
+        var manager = Minecraft.getInstance().getTextureManager();
+        try {
+            if (manager.getTexture(resource.location()) == resource.texture()) {
+                manager.release(resource.location());
+            }
+        } finally {
+            resource.closeStagedFile();
+        }
     }
 
     @Override

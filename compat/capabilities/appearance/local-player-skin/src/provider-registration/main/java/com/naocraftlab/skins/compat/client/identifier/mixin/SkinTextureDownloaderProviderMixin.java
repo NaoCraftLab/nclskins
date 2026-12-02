@@ -24,6 +24,36 @@ import org.spongepowered.asm.mixin.injection.At;
 abstract class SkinTextureDownloaderProviderMixin {
     @Shadow @Final private TextureManager textureManager;
 
+    @WrapMethod(method = "lambda$registerTextureInManager$0(Lcom/mojang/blaze3d/platform/NativeImage;Lnet/minecraft/core/ClientAsset$Texture;)Lnet/minecraft/core/ClientAsset$Texture;",
+            require = 1, expect = 1, allow = 1)
+    private ClientAsset.Texture ncl$admitOwnedImage(NativeImage image, ClientAsset.Texture texture,
+            Operation<ClientAsset.Texture> original) {
+        if ((Object) this instanceof FeatureSkinTextureDownloader feature && !feature.mayPublish(texture.texturePath())) {
+            image.close();
+            throw new java.util.concurrent.CancellationException();
+        }
+        return original.call(image, texture);
+    }
+
+    @ModifyReturnValue(method = "lambda$registerTextureInManager$0(Lcom/mojang/blaze3d/platform/NativeImage;Lnet/minecraft/core/ClientAsset$Texture;)Lnet/minecraft/core/ClientAsset$Texture;",
+            at = @At("RETURN"), require = 1, expect = 1, allow = 1)
+    private ClientAsset.Texture ncl$rememberOwnedProvider(ClientAsset.Texture texture, NativeImage image,
+            @Share("ncl$skinProvider") LocalRef<TextureProvider<?, ?>> registered) {
+        if ((Object) this instanceof FeatureSkinTextureDownloader feature) {
+            feature.rememberProvider(registered.get());
+        }
+        return texture;
+    }
+
+    @WrapOperation(method = "lambda$close$0(Lnet/minecraft/resources/Identifier;Lnet/minecraft/client/renderer/texture/TextureResources;)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/texture/TextureManager;release(Lnet/minecraft/resources/Identifier;)V"),
+            require = 1, expect = 1, allow = 1)
+    private void ncl$releaseOwnedProvider(TextureManager manager, Identifier location, Operation<Void> original) {
+        if (!((Object) this instanceof FeatureSkinTextureDownloader feature) || feature.ownsRegisteredProvider(manager, location)) {
+            original.call(manager, location);
+        }
+    }
+
     @WrapOperation(method = "lambda$registerTextureInManager$0(Lcom/mojang/blaze3d/platform/NativeImage;Lnet/minecraft/core/ClientAsset$Texture;)Lnet/minecraft/core/ClientAsset$Texture;",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/texture/TextureManager;registerProvider(Lnet/minecraft/resources/Identifier;Lnet/minecraft/client/renderer/texture/TextureProvider;)V"),
             require = 1, expect = 1, allow = 1)

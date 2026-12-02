@@ -132,7 +132,7 @@ public final class TmpProbe {
 
     @Test
     void currentCatalogIsValid() {
-        assertEquals(24, catalog.schemaVersion)
+        assertEquals(25, catalog.schemaVersion)
         assertEquals('00000000-0000-0000-0000-000000000001', catalog.development.clientUuid)
         assertEquals([
                 fabric  : 'nclskins-fabric',
@@ -169,7 +169,7 @@ public final class TmpProbe {
                 catalog.targets.collect { "targets/${it.minecraft.version}/${it.loader.id}".toString() },
                 catalog.targets.collect { it.path })
         assertEquals(13, catalog.targets.size())
-        assertEquals(12, CatalogTools.releaseTargets(catalog).size())
+        assertEquals(13, CatalogTools.releaseTargets(catalog).size())
         assertEquals('NCL Skins Plugin', catalog.serverPlugin.name)
         assertEquals('nclskins-plugin', catalog.serverPlugin.slug)
         assertEquals(25, catalog.serverPlugin.packaging.buildJdk)
@@ -1050,6 +1050,7 @@ public final class TmpProbe {
             Map valid = cloneMap(catalog)
             Map target = valid.targets.find { it.id == 'fabric-26.4' } as Map
             target.releaseEligible = false
+            target.remove('releaseStage')
             target.minecraft.compileVersion = "26.4-${compileSuffix}".toString()
             target.minecraft.runtimeVersion = "26.4-${runtimeSuffix}".toString()
             target.minecraft.minimumRuntimeVersion = "26.4-${runtimeSuffix}".toString()
@@ -1088,6 +1089,7 @@ public final class TmpProbe {
         releasedTarget.minecraft.minimumRuntimeVersion = '26.4-pre.2'
         releasedTarget.minecraft.predicate = '>=26.4-pre.2'
         releasedTarget.releaseEligible = true
+        releasedTarget.remove('releaseStage')
         assertThrows(IllegalArgumentException) { CatalogTools.validate(repository, released) }
     }
 
@@ -2361,6 +2363,34 @@ public final class TmpProbe {
     }
 
     @Test
+    void semanticTextureVerificationRetainsRegistrationOwnershipMarkers() {
+        Map<String, List<String>> markers = [
+                'identifier-texture-registry': ['nclskins$isRegistered(location, registered)', 'nclskins$textureRegistration(ownership)'],
+                'identifier-provider-texture-registry': ['manager.registerProvider(location, provider)',
+                        'if (isRegistered(manager, location, provider)) manager.release(location)', 'access.ncl$getProvider() == provider']]
+        markers.each { String implementation, List<String> required ->
+            Set<Path> roots = SemanticVerifier.bundleRoots(repository.toPath(), catalog.sourceBundles as Map, implementation)
+            Path backend = roots.collect { it.resolve('com/naocraftlab/skins/compat/client/identifier/IdentifierNativeTextureBackend.java') }
+                    .find(Files::isRegularFile)
+            String source = Files.readString(backend)
+            Path fixture = Files.createTempDirectory('nclskins-texture-ownership-policy-')
+            try {
+                Path file = fixture.resolve('com/naocraftlab/skins/compat/client/identifier/IdentifierNativeTextureBackend.java')
+                Files.createDirectories(file.parent)
+                required.each { String marker ->
+                    assertTrue(source.contains(marker), marker)
+                    Files.writeString(file, source.replace(marker, 'missingOwnershipWitness'))
+                    List<String> errors = []
+                    SemanticVerifier.verifyIdentifierTextureBackend(implementation, [fixture] as Set, errors)
+                    assertTrue(errors.any { it.contains("required marker '${marker}'") }, errors.toString())
+                }
+            } finally {
+                fixture.toFile().deleteDir()
+            }
+        }
+    }
+
+    @Test
     void mixinPolicyRejectsNonDelegatingChainableWrappers() {
         Path root = Files.createTempDirectory('nclskins-mixin-policy-')
         try {
@@ -3430,8 +3460,8 @@ public final class TmpProbe {
             stream.filter { Files.isRegularFile(it) && it.toString().endsWith('.png') }
                     .forEach { pngs.add(it) }
         }
-        assertEquals(102, pngs.size())
-        assertEquals(102, pngs.count { it.toString().contains(File.separator + 'assets' + File.separator) })
+        assertEquals(103, pngs.size())
+        assertEquals(103, pngs.count { it.toString().contains(File.separator + 'assets' + File.separator) })
         assertEquals([], pngs.findAll { !it.toString().contains(File.separator + 'assets' + File.separator) })
 
         assertEquals([], nestedPackIconErrors(repository, catalog, canonical))

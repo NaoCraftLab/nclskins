@@ -265,7 +265,7 @@ final class PlannedReleaseIntegrationTest {
             }
             if (fresh) {
                 assertEquals(CatalogTools.releaseTargets(CatalogTools.loadCatalog(source))*.id, plan.buildTargetIds)
-                assertEquals(12, plan.buildTargetIds.size())
+                assertEquals(13, plan.buildTargetIds.size())
                 assertTrue(plan.buildPlugin)
                 assertTrue(plan.components.every { it.build && !it.preserve && it.channel == 'beta' })
                 assertEquals('1.1.0-beta.1', plan.serverState.activeVersion)
@@ -275,8 +275,8 @@ final class PlannedReleaseIntegrationTest {
             } else {
                 assertEquals(['neoforge-26.3'], plan.buildTargetIds)
                 assertEquals(replacePlugin, plan.buildPlugin)
-                assertEquals(replacePlugin ? 11 : 12, plan.components.count { it.preserve })
-                assertEquals(replacePlugin ? 11 : 12, plan.preservedGithub.size())
+                assertEquals(replacePlugin ? 12 : 13, plan.components.count { it.preserve })
+                assertEquals(replacePlugin ? 12 : 13, plan.preservedGithub.size())
                 Map plugin = (plan.components as List<Map>).find { it.id == 'server-plugin' }
                 assertEquals("${platform.version}.${replacePlugin ? 2 : 1}".toString(), plugin.versionNumber)
                 assertEquals("${platform.version}.${replacePlugin ? 2 : 1}+universal".toString(), plugin.name)
@@ -341,8 +341,8 @@ final class PlannedReleaseIntegrationTest {
                     assertEquals(preserved[key].sha256, ReleaseBundle.sha256(file))
                 }
             }
-            assertEquals(fresh ? 0 : replacePlugin ? 11 : 12, manifest.preservedTargetIds.size())
-            assertEquals(12, manifest.targets.size())
+            assertEquals(fresh ? 0 : replacePlugin ? 12 : 13, manifest.preservedTargetIds.size())
+            assertEquals(13, manifest.targets.size())
             Map inventory = platform.fetchAll(manifest, PublishPlatformsTask.publicationTargets(manifest), 'fixture', 'fixture')
             Map states = platform.classifyPerTarget(PublishPlatformsTask.publicationTargets(manifest), inventory)
             PublishPlatformsTask.requirePreserved(manifest, states)
@@ -351,12 +351,12 @@ final class PlannedReleaseIntegrationTest {
             }
             Map githubPlan = GithubReleaseSupport.plan(manifest, fresh ? [] : github.release().assets as List<Map>) { it.sha256 }
             assertTrue(githubPlan.conflicts.isEmpty())
-            assertEquals(fresh ? 0 : replacePlugin ? 11 : 12, githubPlan.actions.count { it.action == 'keep' })
-            assertEquals(fresh ? 13 : replacePlugin ? 2 : 1, githubPlan.actions.count { it.action == 'upload' })
+            assertEquals(fresh ? 0 : replacePlugin ? 12 : 13, githubPlan.actions.count { it.action == 'keep' })
+            assertEquals(fresh ? 14 : replacePlugin ? 2 : 1, githubPlan.actions.count { it.action == 'upload' })
             if (fresh) {
                 assertTrue(manifest.prerelease)
                 assertEquals('beta', manifest.channel)
-                assertEquals(26, manifest.assets.size())
+                assertEquals(28, manifest.assets.size())
                 assertEquals('nclskins-plugin-1.1.0.1-beta.1.jar', manifest.serverPlugin.artifact.file)
                 assertEquals('1.1.0-beta.1', manifest.serverPlugin.activeVersion)
                 PublishPlatformsTask.publicationTargets(manifest).each { Map target ->

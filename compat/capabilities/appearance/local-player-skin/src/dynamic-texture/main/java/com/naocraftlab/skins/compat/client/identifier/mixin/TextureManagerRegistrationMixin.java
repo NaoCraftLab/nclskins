@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.naocraftlab.skins.client.NativePlayerSkinLifecycle;
 import com.naocraftlab.skins.compat.client.identifier.SneakyUnmodifiedSkinPixels;
+import com.naocraftlab.skins.compat.client.identifier.TextureRegistrationAccess;
 import com.naocraftlab.skins.runtime.CapeProjection;
 import java.util.Map;
 import net.minecraft.client.renderer.texture.AbstractTexture;
@@ -14,10 +15,38 @@ import net.minecraft.resources.Identifier;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(TextureManager.class)
-abstract class TextureManagerRegistrationMixin {
+abstract class TextureManagerRegistrationMixin implements TextureRegistrationAccess {
     @Shadow @Final private Map<Identifier, AbstractTexture> byPath;
+    @Unique private Ownership nclskins$textureOwnership;
+
+    @Override
+    public Ownership nclskins$textureRegistration(Ownership ownership) {
+        Ownership previous = nclskins$textureOwnership;
+        nclskins$textureOwnership = ownership;
+        return previous;
+    }
+
+    @Override
+    public boolean nclskins$isRegistered(Identifier location, AbstractTexture texture) {
+        return byPath.get(location) == texture;
+    }
+
+    @WrapMethod(method = "register(Lnet/minecraft/resources/Identifier;Lnet/minecraft/client/renderer/texture/AbstractTexture;)V",
+            require = 1, expect = 1, allow = 1)
+    private void nclskins$admitOwnedSkin(Identifier location, AbstractTexture texture, Operation<Void> original) {
+        Ownership ownership = nclskins$textureOwnership;
+        if (ownership != null && ownership.matches(location)) {
+            if (!ownership.mayRegister()) {
+                texture.close();
+                throw new java.util.concurrent.CancellationException();
+            }
+            ownership.registered(texture);
+        }
+        original.call(location, texture);
+    }
 
     @WrapMethod(method = "register(Lnet/minecraft/resources/Identifier;Lnet/minecraft/client/renderer/texture/AbstractTexture;)V",
             require = 1, expect = 1, allow = 1)

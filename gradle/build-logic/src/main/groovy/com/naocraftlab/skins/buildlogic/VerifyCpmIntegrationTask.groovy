@@ -40,6 +40,7 @@ abstract class VerifyCpmIntegrationTask extends DefaultTask {
         if (cpm.size() != 1) throw new IllegalStateException('Expected one pinned CPM compile API')
         List<File> runtimeMixins = inputs.findAll { it.name.contains('sponge-mixin') || it.name.startsWith('mixinextras-') }
         List<File> hostClasspath = [compiled, work, new File(probe, 'resources')] + runtimeMixins + probeClasspath.files + inputs
+        runProbe(work, 'texture-registration-ownership', hostClasspath, 'TextureRegistrationOwnershipProbe', [])
         File modelTransforms = new File(work, 'model-transformed')
         new File(work, 'metadata-binding.json').text = groovy.json.JsonOutput.toJson([
                 required: true, package: 'com.naocraftlab.skins.compat.cpm.mixin',

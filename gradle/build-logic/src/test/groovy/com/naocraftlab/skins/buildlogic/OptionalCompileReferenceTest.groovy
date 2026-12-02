@@ -11,14 +11,16 @@ class OptionalCompileReferenceTest {
     void experimentalTargetResolvesDonorPinsButRemainsOutsideReleaseSelection() {
         Map catalog = CatalogTools.loadCatalog(repository)
         Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')
+        target.releaseEligible = false
+        target.remove('releaseStage')
 
         CatalogTools.validate(repository, catalog)
         assertFalse(CatalogTools.releaseTargets(catalog).any { it.id == target.id })
         assertEquals('fabric-26.3', CatalogTools.optionalCompileTargetId(catalog, target, 'fancymenu'))
         assertEquals('fabric-26.3', CatalogTools.optionalCompileTargetId(catalog, target, 'waveycapes'))
         assertEquals('fabric-26.4', CatalogTools.optionalCompileTargetId(catalog, target, 'cpm'))
-        assertEquals('26.4-snapshot-10', CatalogTools.minecraftCompileVersion(target))
-        assertEquals('>=26.4-alpha.10', target.minecraft.predicate)
+        assertEquals('26.4-pre-3', CatalogTools.minecraftCompileVersion(target))
+        assertEquals('>=26.4-pre.3', target.minecraft.predicate)
     }
 
     @Test
@@ -29,6 +31,8 @@ class OptionalCompileReferenceTest {
          removeReference: 'WaveyCapes must pin'].each { mutation, expected ->
             Map catalog = CatalogTools.loadCatalog(repository)
             Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')
+            target.releaseEligible = false
+            target.remove('releaseStage')
             Map fancy = catalog.optionalDependencies.fancymenu
             switch (mutation) {
                 case 'promote': target.releaseEligible = true; break

@@ -100,8 +100,7 @@ final class PublicationSupport {
                     (target.javaRelease as Number).intValue() <= 0 ||
                     (target.javaRelease as Number).doubleValue() !=
                             (target.javaRelease as Number).intValue() ||
-                    !(target.gameVersions instanceof List) || (target.gameVersions as List).isEmpty() ||
-                    (target.gameVersions as List).first() != target.minecraftVersion ||
+                    !validPublicationGameVersions(target) ||
                     assets[fileName] != asset || asset.kind != 'mod' || asset.target != target.id ||
                     assets[sourcesFileName] != sourcesAsset ||
                     sourcesAsset.kind != 'mod-sources' || sourcesAsset.target != target.id ||
@@ -163,6 +162,19 @@ final class PublicationSupport {
             throw new IllegalStateException('release notes are missing, unsafe, or inconsistent')
         }
         manifest
+    }
+
+    static boolean validPublicationGameVersions(Map target) {
+        if (!(target.gameVersions instanceof List) || (target.gameVersions as List).isEmpty()) return false
+        if (!target.containsKey('releaseStage') && !target.containsKey('runtimeVersion')) {
+            return (target.gameVersions as List).first() == target.minecraftVersion
+        }
+        String upstream = (target.gameVersions as List).first()?.toString()
+        String runtime = CatalogTools.minecraftExperimentalRuntimeVersion('26.4', upstream ?: '')
+        target.releaseStage == 'early' && target.id == 'fabric-26.4' && target.loader == 'fabric' &&
+                target.minecraftVersion == '26.4' && target.javaRelease == 25 &&
+                (target.gameVersions as List).size() == 1 && upstream ==~ /26\.4-(pre|rc)-[0-9]+/ &&
+                runtime != null && target.runtimeVersion == runtime
     }
 
     static void validateServerPlugin(Map manifest, Map<String, Map> assets) {

@@ -3,6 +3,7 @@
 - Copyright owner and author attribution: Mojang Studios
 - Official source: Minecraft texture CDN (`https://textures.minecraft.net`)
 - Retrieved: 2026-09-03 (existing assets); 2026-09-29 (Hero, Twisted, Aurora)
+- Snow Golem retrieved: 2026-12-02; Java Edition issuance: https://www.minecraft.net/en-us/article/the-humblers-awaken-out-today
 
 Publication references for the additions retrieved on 2026-09-29:
 
@@ -13,6 +14,7 @@ Publication references for the additions retrieved on 2026-09-29:
 Included PNG SHA-256 values and official source references:
 
 ```text
+textures/entity/cape/snow_golem.png           8ceca07cadf7ab8ece2cb9506f440ea3c69c28f6e0aec1c01b7c0e995ab40295  cdn:8ceca07cadf7ab8ece2cb9506f440ea3c69c28f6e0aec1c01b7c0e995ab40295
 textures/entity/cape/minecon_2011.png          953cac8b779fe41383e675ee2b86071a71658f2180f56fbce8aa315ea70e2ed6  cdn:953cac8b779fe41383e675ee2b86071a71658f2180f56fbce8aa315ea70e2ed6
 textures/entity/cape/minecon_2012.png          a2e8d97ec79100e90a75d369d1b3ba81273c4f82bc1b737e934eed4a854be1b6  cdn:a2e8d97ec79100e90a75d369d1b3ba81273c4f82bc1b737e934eed4a854be1b6
 textures/entity/cape/minecon_2013.png          153b1a0dfcbae953cdeb6f2c2bf6bf79943239b1372780da44bcbb29273131da  cdn:153b1a0dfcbae953cdeb6f2c2bf6bf79943239b1372780da44bcbb29273131da

@@ -30,14 +30,28 @@ final class IdentifierNativeTextureBackend {
             else texture.close();
             throw failure;
         }
-        return () -> manager.release(location);
+        DynamicTexture registered = texture;
+        return () -> {
+            if (manager.getTexture(location) == registered) manager.release(location);
+        };
     }
 
     static Download download(Minecraft minecraft, Identifier location, Path staged, String sentinel) {
         var manager = minecraft.getTextureManager();
-        var downloader = new SkinTextureDownloader(minecraft.getProxy(), manager, minecraft);
-        return new Download(downloader.downloadAndRegisterSkin(location, staged, sentinel, true),
-                () -> manager.release(location));
+        var access = (TextureRegistrationAccess) manager;
+        var ownership = new TextureRegistrationAccess.Ownership(location);
+        var downloader = new SkinTextureDownloader(minecraft.getProxy(), manager, command -> minecraft.execute(() -> {
+            var previous = access.nclskins$textureRegistration(ownership);
+            try {
+                command.run();
+            } finally {
+                access.nclskins$textureRegistration(previous);
+            }
+        }));
+        return new Download(downloader.downloadAndRegisterSkin(location, staged, sentinel, true), () -> {
+            var registered = ownership.texture();
+            if (registered != null && access.nclskins$isRegistered(location, registered)) manager.release(location);
+        });
     }
 
     record Download(CompletableFuture<?> ready, Runnable release) {

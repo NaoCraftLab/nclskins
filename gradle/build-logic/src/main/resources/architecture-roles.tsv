@@ -84,6 +84,7 @@ com/naocraftlab/skins/compat/client/identifier/IdentifierCurrentPlayerAppearance
 com/naocraftlab/skins/compat/client/identifier/IdentifierOuterLayerVisibilityController	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/identifier/FeatureSkinTextureDownloader	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/identifier/IdentifierNativeTextureBackend	infrastructure	client	native	internal
+com/naocraftlab/skins/compat/client/identifier/TextureRegistrationAccess	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/identifier/IdentifierTextureRegistry	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/identifier/MinecraftProviderVisibility	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/identifier/MinecraftSessionSignedTextureVerifier	infrastructure	client	native	internal
