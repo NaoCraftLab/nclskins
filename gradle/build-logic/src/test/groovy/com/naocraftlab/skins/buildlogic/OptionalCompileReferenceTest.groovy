@@ -12,8 +12,10 @@ class OptionalCompileReferenceTest {
         Map catalog = CatalogTools.loadCatalog(repository)
         Map target = CatalogTools.selectTarget(catalog, 'neoforge-26.4')
         assertEquals('26.4', CatalogTools.minecraftCompileVersion(target))
-        assertFalse(UpdateCatalogSite.catalog(catalog, []).targets.containsKey(target.id))
-        assertThrows(IllegalArgumentException) { UpdateCatalogSite.nativeCatalog(catalog, [], target.id) }
+        assertTrue(UpdateCatalogSite.catalog(catalog, []).targets.containsKey(target.id))
+        assertEquals([:], UpdateCatalogSite.nativeCatalog(catalog, [], target.id).promos)
+        assertTrue(CatalogTools.releaseTargets(catalog, '1.3.2').contains(target))
+        assertFalse(CatalogTools.releaseTargets(catalog, '1.3.3').contains(target))
         assertFalse(CatalogTools.optionalDependencyDevelopmentRuntimeEnabled(catalog, target, 'yet_another_config_lib_v3'))
         assertNull(CatalogTools.optionalDevelopmentArtifact(catalog, target, 'sqlite_jdbc'))
         assertFalse(CatalogTools.releaseTargets(catalog).any { it.id == target.id })
@@ -25,11 +27,15 @@ class OptionalCompileReferenceTest {
 
     @Test
     void localNeoForgeCannotPromoteOrReplaceAnExactOrForeignPin() {
-        ['promote', 'foreign', 'exact', 'fancyRuntime'].each { mutation ->
+        ['missingReference', 'foreign', 'exact', 'fancyRuntime', 'cpmRuntime', 'yaclRuntime', 'loader', 'minecraft'].each { mutation ->
             Map catalog = CatalogTools.loadCatalog(repository)
             Map target = CatalogTools.selectTarget(catalog, 'neoforge-26.4')
             switch (mutation) {
-                case 'promote': target.releaseEligible = true; break
+                case 'loader': target.loader.id = 'fabric'; break
+                case 'minecraft': target.minecraft.compileVersion = '26.4-pre-3'; break
+                case 'cpmRuntime': catalog.optionalDependencies.cpm.artifacts[target.id] = 'donor'; break
+                case 'yaclRuntime': catalog.optionalDependencies.yet_another_config_lib_v3.runtimeTargets += target.id; break
+                case 'missingReference': target.compileOnlyOptionalReferences.remove('waveycapes'); break
                 case 'foreign': target.compileOnlyOptionalReferences.cpm = 'fabric-26.3'; break
                 case 'exact': catalog.optionalDependencies.cpm.versions[target.id] = 'exactPin'; break
                 case 'fancyRuntime': catalog.optionalDependencies.fancymenu.runtimeArtifacts[target.id] = ['donor']; break

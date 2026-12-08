@@ -177,7 +177,7 @@ final class ArtifactVerifier {
             verifyGeneratedBindings(archive, catalog, target, names, errors)
             verifyLegal(root, archive, target, errors)
             verifyMetadata(archive, catalog, target, version, errors)
-            verifyUpdateNotification(archive, target, names, errors)
+            verifyUpdateNotification(archive, target, version, names, errors)
             verifyResources(root, archive, catalog, target, names, errors)
             verifyManifest(archive, target, errors)
             verifyForgeRefmap(archive, target, names, errors)
@@ -586,7 +586,7 @@ final class ArtifactVerifier {
     }
 
     static void verifyUpdateNotification(
-            ZipFile archive, Map target, List<String> names, List<String> errors) {
+            ZipFile archive, Map target, String version, List<String> names, List<String> errors) {
         String implementation = target.capabilities.updateNotification?.toString()
         String loader = target.loader.id.toString()
         if (loader == 'fabric') {
@@ -641,7 +641,7 @@ final class ArtifactVerifier {
         if (names.contains(metadataPath)) {
             String metadata = new String(read(archive, metadataPath), StandardCharsets.UTF_8)
             String expectedUrl = MetadataRenderer.nativeUpdatesUrl(target)
-            if (loader == 'neoforge' && target.releaseEligible == false) {
+            if (loader == 'neoforge' && !CatalogTools.nativeUpdateEndpoint(target, version)) {
                 if (metadata.contains('updateJSONURL=')) errors.add("${target.id}: local metadata advertises an unpublished update endpoint")
             } else if (!metadata.contains("updateJSONURL=\"${expectedUrl}\"")) {
                 errors.add("${target.id}: native metadata lacks exact update endpoint")

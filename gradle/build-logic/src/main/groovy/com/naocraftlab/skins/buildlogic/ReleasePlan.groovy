@@ -45,11 +45,13 @@ final class ReleasePlan {
         } else if (plan.componentKind != null || plan.githubTag != null) {
             throw new IllegalStateException('Unexpected release plan identity')
         }
+        StandaloneBackfill.requirePlan(plan)
         plan.digest = digest
         plan
     }
 
     static Map seal(Map plan) {
+        StandaloneBackfill.requirePlan(plan)
         new LinkedHashMap(plan) + [digest: CatalogTools.sha256(CatalogTools.json(plan).getBytes('UTF-8'))]
     }
 

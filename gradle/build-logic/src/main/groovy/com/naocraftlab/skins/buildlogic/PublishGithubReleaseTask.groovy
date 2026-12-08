@@ -55,6 +55,10 @@ abstract class PublishGithubReleaseTask extends DefaultTask {
                             manifest.tagCommit)
         }
         Map release = findRelease(api, repository, releaseTag, token)
+        if (manifest.version == StandaloneBackfill.VERSION) {
+            StandaloneBackfill.requireIdentity(release, tagReference.object.sha as String, remoteTagCommit)
+            if (repository != 'NaoCraftLab/nclskins' || release.draft != false) throw new IllegalStateException('Standalone release became a draft')
+        }
         if (manifest.mode in ['moved-tag', 'backfill', 'reconcile-tag'] && release == null) {
             throw new IllegalStateException(
                     'moved-tag/backfill/reconcile-tag requires an existing GitHub Release')

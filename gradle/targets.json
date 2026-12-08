@@ -3065,7 +3065,7 @@
     },
     {
       "id": "neoforge-26.4",
-      "releaseEligible": false,
+      "releaseEligible": true,
       "epochProfile": "identifier-extraction-context-authlib12",
       "loaderProfile": "neoforge-loader",
       "integrationProfile": "neoforge-extraction",

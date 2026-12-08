@@ -1,0 +1,119 @@
+{
+  "fabric-1.20.1": {
+    "file": "nclskins-1.3.2+1.20.1-fabric.jar",
+    "sha256": "3e29045ef6d2981a9aa92007760b0a7520746badbeeda1f14ca8e300c4d86e1b",
+    "sourceSha256": "b6b5878592d2b0385b6499abb093a5eaa862784ed2032149a6cd98b764f34a8c",
+    "github": 822871100,
+    "modrinth": "qyQwVFkY",
+    "curseforge": "9971177",
+    "curseforgeSource": 9971178
+  },
+  "forge-1.20.1": {
+    "file": "nclskins-1.3.2+1.20.1-forge.jar",
+    "sha256": "b9e2dfce6d0f6965c514d4bc0187e7d073acf4890cbebdbeeb5b63df959b48dd",
+    "sourceSha256": "8b676d66d4ae091786b0a445d5af107af4f931a2d09f8115f540daa1c381b32e",
+    "github": 822871202,
+    "modrinth": "YGOJIzCr",
+    "curseforge": "9971179",
+    "curseforgeSource": 9971180
+  },
+  "fabric-1.21.1": {
+    "file": "nclskins-1.3.2+1.21.1-fabric.jar",
+    "sha256": "c8b69869a0de02d8501ee5f4a58138a1aeae3c0fd1d7272e762db07d46ea7a68",
+    "sourceSha256": "2bcc2515a0d8b30d8047fc7c7c6df9bd3827bd0ca82a81fa18d99c1e72b33ea9",
+    "github": 822871271,
+    "modrinth": "dELiMFWu",
+    "curseforge": "9971181",
+    "curseforgeSource": 9971182
+  },
+  "neoforge-1.21.1": {
+    "file": "nclskins-1.3.2+1.21.1-neoforge.jar",
+    "sha256": "c3d7ef30c94d9e8cd514bce2639595570818cd94f1ade2d94d050b245a18797b",
+    "sourceSha256": "012690d63f912fe2c5029d0b5b3c3e7f2d2829e7ec1de01b998eeca9063e1d82",
+    "github": 822871363,
+    "modrinth": "SoVq2z6Y",
+    "curseforge": "9971183",
+    "curseforgeSource": 9971185
+  },
+  "fabric-1.21.11": {
+    "file": "nclskins-1.3.2+1.21.11-fabric.jar",
+    "sha256": "3717a4c08c4377f6f1cfa4b19689bc04ebf4a59d46419ce4f4b0fb683376dfda",
+    "sourceSha256": "2553d23cf07e20c93d9c9ed9e947c086039565a3ba10e56371c61fd7d2d02261",
+    "github": 822871424,
+    "modrinth": "PemmVDrm",
+    "curseforge": "9971186",
+    "curseforgeSource": 9971187
+  },
+  "neoforge-1.21.11": {
+    "file": "nclskins-1.3.2+1.21.11-neoforge.jar",
+    "sha256": "8099e517ef37766baf4e82e44a3577a1c981e12fc549a5902bbc582abb3fa05d",
+    "sourceSha256": "5363bf775be377a5eb05c54f08d0d54b4aec28446e45366635cc685a237ed723",
+    "github": 822871490,
+    "modrinth": "T2SL3Q8R",
+    "curseforge": "9971188",
+    "curseforgeSource": 9971189
+  },
+  "fabric-26.1": {
+    "file": "nclskins-1.3.2+26.1-fabric.jar",
+    "sha256": "9c55295fbfeac3f5e8f7db82f808c7169e7b3f412b08659fd7234f02632909e1",
+    "sourceSha256": "ff10367275286f0608d0849d7bd23ef8f446aea1ad2814ea3fed3bf3da65ab56",
+    "github": 822871551,
+    "modrinth": "JgYfAATi",
+    "curseforge": "9971190",
+    "curseforgeSource": 9971191
+  },
+  "neoforge-26.1": {
+    "file": "nclskins-1.3.2+26.1-neoforge.jar",
+    "sha256": "e108ae325da53d0b83f79ddb21e5f86a7598347e92a2a1ef34e4c60566b22b10",
+    "sourceSha256": "e62934adc49f1ff8df773f22d26c01d3d23bb0b7008b1cb5edf997b3e3564c89",
+    "github": 822871614,
+    "modrinth": "2tnnxBam",
+    "curseforge": "9971192",
+    "curseforgeSource": 9971193
+  },
+  "fabric-26.2": {
+    "file": "nclskins-1.3.2+26.2-fabric.jar",
+    "sha256": "fca4417e54cbd57a293283259e971484a3f94b7ef7594ff82af96309ba0b5da1",
+    "sourceSha256": "42589df572c18a91c79892f89ef9968bb5bf407c82ff3018ed0e30a662e46750",
+    "github": 822871702,
+    "modrinth": "M4wJxjO4",
+    "curseforge": "9971194",
+    "curseforgeSource": 9971195
+  },
+  "neoforge-26.2": {
+    "file": "nclskins-1.3.2+26.2-neoforge.jar",
+    "sha256": "581e7bc5773ef76199fdbadcd42a2b05b97953be4220adf6448c58d325048d6b",
+    "sourceSha256": "1cc8fee6f42f4594f27b361ac949b451e59e0427c7a4fc2f001bcd64298d45d0",
+    "github": 822871761,
+    "modrinth": "VBE5WJjq",
+    "curseforge": "9971196",
+    "curseforgeSource": 9971197
+  },
+  "fabric-26.3": {
+    "file": "nclskins-1.3.2+26.3-fabric.jar",
+    "sha256": "5521f857537f5d1d1c5d6d0eb12a0540e827e02110a5213344ebd87b75460c3f",
+    "sourceSha256": "d62dc519efc17a88a430801252e6de9e735c350aa2568f4369852e90dd14db0c",
+    "github": 822871842,
+    "modrinth": "bp5a4Q1E",
+    "curseforge": "9971198",
+    "curseforgeSource": 9971199
+  },
+  "fabric-26.4": {
+    "file": "nclskins-1.3.2+26.4-fabric.jar",
+    "sha256": "b2941e89f1fc63b7f5108340ad3807035c5dfc0a374645ce5f5be0d291127221",
+    "sourceSha256": "0e5361de7a7dfb32b9e325f518affb00d299026a4566606e4468c65639115f3a",
+    "github": 822871896,
+    "modrinth": "DtcroKKf",
+    "curseforge": "9971200",
+    "curseforgeSource": 9971201
+  },
+  "neoforge-26.3": {
+    "file": "nclskins-1.3.2+26.3-neoforge.jar",
+    "sha256": "c7bca8009250debe1d0e3ce027b09bb8bb5e1ba245405a31ec3426e32d446bee",
+    "sourceSha256": "5b82e717a769c10b4dbdc7216136ead824bd7dce8c904073e58b9e08af064ed6",
+    "github": 822871940,
+    "modrinth": "d3i6gutm",
+    "curseforge": "9971202",
+    "curseforgeSource": 9971203
+  }
+}

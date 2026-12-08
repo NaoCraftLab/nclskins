@@ -170,6 +170,7 @@ public final class TmpProbe {
                 catalog.targets.collect { it.path })
         assertEquals(14, catalog.targets.size())
         assertEquals(13, CatalogTools.releaseTargets(catalog).size())
+        assertEquals(14, CatalogTools.releaseTargets(catalog, '1.3.2').size())
         assertEquals('NCL Skins Plugin', catalog.serverPlugin.name)
         assertEquals('nclskins-plugin', catalog.serverPlugin.slug)
         assertEquals(25, catalog.serverPlugin.packaging.buildJdk)

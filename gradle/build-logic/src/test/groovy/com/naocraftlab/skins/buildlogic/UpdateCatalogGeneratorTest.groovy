@@ -210,7 +210,7 @@ final class UpdateCatalogGeneratorTest {
 
     @Test
     void everyReleaseEligibleForgeFamilyTargetHasExactNativeSchema() {
-        List<Map> nativeTargets = CatalogTools.releaseTargets(catalog).findAll { Map target ->
+        List<Map> nativeTargets = CatalogTools.historicalTargets(catalog).findAll { Map target ->
             ['forge', 'neoforge'].contains((target.loader as Map).id.toString())
         }
         assertEquals([
@@ -219,7 +219,8 @@ final class UpdateCatalogGeneratorTest {
                 'neoforge-1.21.11',
                 'neoforge-26.1',
                 'neoforge-26.2',
-                'neoforge-26.3'
+                'neoforge-26.3',
+                'neoforge-26.4'
         ], nativeTargets*.id.sort())
 
         nativeTargets.each { Map target ->
@@ -332,7 +333,8 @@ final class UpdateCatalogGeneratorTest {
                 'updates/v1/native/neoforge-1.21.11.json',
                 'updates/v1/native/neoforge-26.1.json',
                 'updates/v1/native/neoforge-26.2.json',
-                'updates/v1/native/neoforge-26.3.json'
+                'updates/v1/native/neoforge-26.3.json',
+                'updates/v1/native/neoforge-26.4.json'
         ], files)
         assertTrue(Files.readString(output.resolve('updates/v1/catalog.json'))
                 .contains('"fabric-1.21.1"'))

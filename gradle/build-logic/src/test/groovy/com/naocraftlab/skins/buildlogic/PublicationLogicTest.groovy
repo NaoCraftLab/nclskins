@@ -1137,6 +1137,35 @@ final class PublicationLogicTest {
     }
 
     @Test
+    void standaloneResumeAttachesOnlyMissingSourcesToExactNewParent() {
+        release.putAll([version: '1.3.2', channel: 'release'])
+        Map port = desired('neoforge-26.4'), sibling = desired('neoforge-26.3')
+        Map parent = exactCurseForge(port) + [id: 72, releaseType: 1]
+        List siblingCf = [exactCurseForge(sibling) + [releaseType: 1], exactCurseForgeSources(sibling)]
+        List existingMr = [exactModrinth(port), exactModrinth(sibling) + [id: 'old']]
+        port.states = ReleasePlan.classify(port, [modrinth: [], curseforge: []], false).states
+        sibling.states = ReleasePlan.classify(sibling, [modrinth: existingMr, curseforge: siblingCf], true, true).states
+        Map manifest = [version: '1.3.2', targets: [sibling, port], preservedTargetIds: [sibling.id],
+                        releasePlanDigest: 'fixture', releaseNotes: [text: 'Changes'], platforms: catalog.mod.platforms]
+        RecordingPublishTask task = ProjectBuilder.builder().build().tasks.create('resumeStandalone', RecordingPublishTask)
+        task.modrinth = existingMr
+        task.curseForge = siblingCf + [parent + [hashes: [[algo: 1, value: 'wrong']]]]
+        assertThrows(IllegalStateException) { task.publishManifest(manifest, repository, 'fixture', 'fixture', 'fixture') }
+        assertTrue(task.uploads.empty)
+        task.curseForge = siblingCf + [parent]
+        task.nextCurseForge = siblingCf + [parent + [id: 73]]
+        assertThrows(IllegalStateException) { task.publishManifest(manifest, repository, 'fixture', 'fixture', 'fixture') }
+        assertTrue(task.uploads.empty)
+        task.curseForge = siblingCf + [parent]
+        task.publishManifest(manifest, repository, 'fixture', 'fixture', 'fixture')
+        assertEquals(['curseforge-sources'], task.uploads)
+        assertEquals([[port.id, port.sourcesAsset.file, '72']], task.sourceAttachments)
+        task.curseForge += exactCurseForgeSources(port, 72)
+        task.publishManifest(manifest, repository, 'fixture', 'fixture', 'fixture')
+        assertEquals(['curseforge-sources'], task.uploads)
+    }
+
+    @Test
     void alreadyReleasedParentPreservesItsKnownMissingSourceWithoutRepairWrites() {
         RecordingPublishTask task = ProjectBuilder.builder().build().tasks.create('preservedIncomplete', RecordingPublishTask)
         Map target = desired('fabric-1.20.1')
@@ -1454,14 +1483,23 @@ final class PublicationLogicTest {
     abstract static class RecordingPublishTask extends PublishPlatformsTask {
         List<Map> modrinth = []
         List<Map> curseForge = []
+        List<Map> nextCurseForge
         List<String> uploads = []
+        List<List<String>> sourceAttachments = []
         boolean failCurseForge
 
         @Override
         List<Map> fetchModrinth(Map manifest, String token) { modrinth }
 
         @Override
-        List<Map> fetchCurseForge(Map manifest, String token) { curseForge }
+        List<Map> fetchCurseForge(Map manifest, String token) {
+            List<Map> current = curseForge
+            if (nextCurseForge != null) {
+                curseForge = nextCurseForge
+                nextCurseForge = null
+            }
+            current
+        }
 
         @Override
         String uploadModrinth(Map manifest, Map target, File artifact, File sources, String token) {
@@ -1480,6 +1518,7 @@ final class PublicationLogicTest {
         String uploadCurseForgeSources(
                 Map manifest, Map target, File sources, String parentFileId, String token) {
             uploads.add('curseforge-sources')
+            sourceAttachments.add([target.id.toString(), sources.name, parentFileId])
             '43'
         }
 

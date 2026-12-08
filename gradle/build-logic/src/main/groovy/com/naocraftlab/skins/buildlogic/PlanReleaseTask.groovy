@@ -55,17 +55,29 @@ abstract class PlanReleaseTask extends DefaultTask {
         File output = outputDirectory.get().asFile
         if (output.exists() && !output.deleteDir()) throw new IllegalStateException('Cannot reset release plan output')
         Files.createDirectories(new File(output, 'assets').toPath())
-        boolean modOnly = !pluginOnly && commit == tagCommit &&
+        boolean standalone = version == StandaloneBackfill.VERSION
+        if (standalone) {
+            StandaloneBackfill.requireIdentity(existing, tagReference.object.sha as String, tagCommit)
+            if (repositoryName != 'NaoCraftLab/nclskins' || existing.draft != false ||
+                    ReleaseSelection.git(repository, ['rev-parse', "refs/tags/${releaseTag}"]).trim() != StandaloneBackfill.TAG ||
+                    existing.assets.any { it.name?.toString()?.startsWith('nclskins-plugin-') } ||
+                    ServerPluginVersion.atRef(repository, tagCommit, version) != ServerPluginVersion.load(repository)) {
+                throw new IllegalStateException('Standalone backfill requires the unchanged historical plugin coordinate and a published release')
+            }
+        }
+        boolean modOnly = !pluginOnly && (commit == tagCommit || standalone) &&
                 ServerPluginVersion.parts(ServerPluginVersion.load(repository)).base != version &&
                 !existing?.assets?.any { it.name?.toString()?.startsWith('nclskins-plugin-') }
-        Map state = pluginOnly || existing == null || modOnly ? ServerPluginReleaseState.selected(repository, catalog, version, commit) :
+        Map state = pluginOnly || existing == null || modOnly ? ServerPluginReleaseState.selected(repository,
+                standalone ? ReleaseSelection.catalogAtRef(repository, tagCommit) : catalog, version, modOnly ? tagCommit : commit) :
                 pluginState(repository, catalog, version)
         String pluginNotes = state.reason == 'mod-only' ? '' : pluginReleaseNotes(repository, state)
-        List<Map> components = (pluginOnly ? [] : CatalogTools.releaseTargets(catalog)).collect { Map target ->
+        List<Map> components = (pluginOnly ? [] : CatalogTools.releaseTargets(catalog, version)).collect { Map target ->
             AssembleReleaseTask.publicationTarget(catalog, target, release,
                     ReleasePlan.placeholder(AssembleReleaseTask.artifactName(target, version), 'mod', target.id.toString()),
                     ReleasePlan.placeholder(AssembleReleaseTask.sourceArtifactName(target, version), 'mod-sources', target.id.toString()))
         }
+        if (standalone) components.find { it.id == 'fabric-26.4' }.historicalFabricListing = true
         String pluginVersion = state.pluginVersion ?: version
         String pluginFile = "nclskins-plugin-${pluginVersion}.jar"
         boolean existingPlugin = existing?.assets?.any { it.name == pluginFile }
@@ -80,7 +92,7 @@ abstract class PlanReleaseTask extends DefaultTask {
                     asset: ReleasePlan.placeholder(pluginFile, 'server-plugin', null),
                     sourcesAsset: ReleasePlan.placeholder(pluginFile.replace('.jar', '-sources.jar'), 'server-plugin-sources', null)])
         }
-        Map manifest = [platforms: catalog.mod.platforms, releaseNotes: [text: release.notes]]
+        Map manifest = [version: version, platforms: catalog.mod.platforms, releaseNotes: [text: release.notes]]
         Map inventories = platforms.fetchAll(manifest, components, modrinthToken, curseKey)
         List<Map> githubAssets = existing == null ? [] : existing.assets as List<Map>
         Map replacement = previousPluginAsset(components.find { it.id == 'server-plugin' }, githubAssets)
@@ -131,6 +143,7 @@ abstract class PlanReleaseTask extends DefaultTask {
         }
         verifyAvailability(platforms, components.findAll { !it.preserve }, modrinthToken, curseUploadToken)
         Map identity = pluginOnly ? [componentKind: 'plugin-only', githubTag: releaseTag] : [:]
+        if (standalone) identity.tagObject = tagReference.object.sha
         Map plan = ReleasePlan.seal(identity + [schemaVersion: 1, version: version,
                 mode: existing == null ? 'tag' : 'backfill', sourceCommit: commit, tagCommit: tagCommit,
                 catalogCommit: commit, release: release, serverState: state, pluginNotes: pluginNotes,

@@ -92,6 +92,9 @@ jobs:
           git merge-base --is-ancestor HEAD "origin/$lane"
           printf 'catalog=%s\n' "$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
           printf 'plugin_only=%s\n' "$plugin_only" >> "$GITHUB_OUTPUT"
+          if [[ "$VERSION" == 1.3.2 && "$EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$EVENT_REF" == refs/heads/main && "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]]
+          fi
           if [[ -n "$RESUME_RUN" ]]; then
             [[ "$RESUME_RUN" =~ ^[0-9]+$ ]]
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RESUME_RUN" > source-run.json
@@ -105,6 +108,9 @@ jobs:
             source="$(jq -r '.sourceCommit' release-bundle/release-manifest.json)"
             [[ "$source" =~ ^[0-9a-f]{40}$ ]]
             [[ "$source" == "$(jq -r '.head_sha' source-run.json)" ]]
+            if [[ "$VERSION" == 1.3.2 ]]; then
+              [[ "$source" == "$(git rev-parse HEAD)" ]]
+            fi
             git merge-base --is-ancestor "$source" "origin/$lane"
             printf 'source=%s\nresumed=true\nbuild=false\nmatrix={"include":[]}\n' "$source" >> "$GITHUB_OUTPUT"
           else

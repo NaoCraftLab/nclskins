@@ -138,15 +138,43 @@ final class CatalogTools {
                 target.compileOnlyOptionalReferences == [fancymenu: 'fabric-26.3', waveycapes: 'fabric-26.3']
     }
 
-    static List<Map> releaseTargets(Map catalog) {
+    static boolean standaloneReferenceTarget(Map target) {
+        target.id == StandaloneBackfill.TARGET && target.releaseEligible == true &&
+                target.minecraft == [version: '26.4', predicate: '[26.4,)', epoch: '26.4'] &&
+                target.loader?.id == 'neoforge' && target.loader.version == '26.4.0.0-beta' &&
+                !target.containsKey('compatibility') && !target.containsKey('releaseStage') &&
+                target.compileOnlyOptionalReferences instanceof Map && target.compileOnlyOptionalReferences.keySet() == COMPILE_REFERENCE_MODS &&
+                target.compileOnlyOptionalReferences.values().every { it == 'neoforge-26.3' }
+    }
+
+    static List<Map> historicalTargets(Map catalog) {
         (catalog.targets as List<Map>).findAll { Map target ->
-            if (isEarlyReleaseTarget(target)) {
+            if (isEarlyReleaseTarget(target) || standaloneReferenceTarget(target)) {
                 validateOptionalCompileReferences(catalog, target)
                 return true
             }
             target.releaseEligible == true && !target.containsKey('compileOnlyOptionalReferences') &&
                     !target.containsKey('releaseStage') && !target.minecraft?.compileVersion
         }
+    }
+
+    static List<Map> releaseTargets(Map catalog, String version = null) {
+        historicalTargets(catalog).findAll { Map target ->
+            if (!standaloneReferenceTarget(target)) return true
+            if (version != StandaloneBackfill.VERSION) return false
+            Map refs = catalog.optionalDependencies
+            String donor = 'neoforge-26.3'
+            if (refs.cpm.versions[donor] != 'bl0g58z6' || refs.fancymenu.versions[donor] != 'WZJI2jni' ||
+                    refs.waveycapes.artifacts[donor].versionId != 'ypIJFpel' ||
+                    refs.yet_another_config_lib_v3.versions[donor] != '3.9.7+26.3-neoforge') {
+                throw new IllegalArgumentException("${target.id}: standalone publication references changed")
+            }
+            true
+        }
+    }
+
+    static boolean nativeUpdateEndpoint(Map target, String version) {
+        target.releaseEligible == true && (!standaloneReferenceTarget(target) || version == StandaloneBackfill.VERSION)
     }
 
     static String optionalCompileTargetId(Map catalog, Map target, String dependency) {
@@ -163,12 +191,16 @@ final class CatalogTools {
                 minecraftExperimentalRuntimeVersion(target.minecraft?.version?.toString() ?: '',
                         target.minecraft?.compileVersion?.toString() ?: '') != null
         boolean neoForge = target.id == 'neoforge-26.4' && target.loader?.id == 'neoforge' &&
-                target.releaseEligible == false && minecraftCompileVersion(target) == '26.4'
+                (target.releaseEligible == false || standaloneReferenceTarget(target)) && minecraftCompileVersion(target) == '26.4'
         if (!(raw instanceof Map) || !raw || !(fabric || neoForge) ||
                 !(fabric ? FABRIC_REFERENCE_MODS : COMPILE_REFERENCE_MODS).containsAll(raw.keySet())) {
             throw new IllegalArgumentException("${target.id}: optional compile references require an admitted target and recognized mods")
         }
         Map optional = catalog.optionalDependencies as Map
+        if (standaloneReferenceTarget(target) && (optional.cpm?.artifacts?.containsKey(target.id) ||
+                optional.yet_another_config_lib_v3?.runtimeTargets?.contains(target.id))) {
+            throw new IllegalArgumentException("${target.id}: standalone compile references cannot have runtime inputs")
+        }
         raw.each { String dependency, Object donorId ->
             if (!(donorId instanceof String) || donorId != "${target.loader.id}-26.3") {
                 throw new IllegalArgumentException("${target.id}: invalid ${dependency} compile reference donor")

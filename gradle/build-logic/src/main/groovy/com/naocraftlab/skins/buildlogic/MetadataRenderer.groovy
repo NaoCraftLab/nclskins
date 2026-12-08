@@ -169,7 +169,7 @@ final class MetadataRenderer {
             "issueTrackerURL=${quote(contact.issues)}",
             "authors=${quote((mod.authors as List).join(', '))}"
         ]
-        if (target.releaseEligible) lines.add(lines.size() - 1, "updateJSONURL=${quote(nativeUpdatesUrl(target))}")
+        if (CatalogTools.nativeUpdateEndpoint(target, version)) lines.add(lines.size() - 1, "updateJSONURL=${quote(nativeUpdatesUrl(target))}")
         if (metadata.modListBranding == 'icon-only') {
             lines.addAll([
                     "iconFile=${quote(mod.icon)}",
