@@ -78,7 +78,8 @@ repositories {
 
 def sqliteDevelopmentArtifact = nclskinsCatalogTools.optionalDevelopmentArtifact(
         catalog, spec, 'sqlite_jdbc')
-if (sqliteDevelopmentArtifact == null) {
+def sqlitePins = catalog.optionalDependencies.sqlite_jdbc.developmentVersions
+if (sqliteDevelopmentArtifact == null && !(targetId == 'neoforge-26.4' && sqlitePins.containsKey(targetId) && sqlitePins[targetId] == null)) {
     throw new GradleException("Missing SQLite development artifact for ${targetId}")
 }
 def sqliteArtifactRuntime = configurations.create('nclskinsSqliteArtifactRuntime') {
@@ -87,20 +88,22 @@ def sqliteArtifactRuntime = configurations.create('nclskinsSqliteArtifactRuntime
     transitive = false
     visible = false
 }
-dependencies.add(
-        sqliteArtifactRuntime.name,
-        sqliteDevelopmentArtifact.coordinate.toString())
+
 def sqliteClientRuntime = configurations.create('nclskinsSqliteClientRuntime') {
     canBeConsumed = false
     canBeResolved = true
     transitive = false
     visible = false
 }
-def sqliteClientDependency = spec.loader.id == 'forge'
-        ? fg.deobf(sqliteDevelopmentArtifact.coordinate.toString())
-        : sqliteDevelopmentArtifact.coordinate.toString()
-dependencies.add(sqliteClientRuntime.name, sqliteClientDependency)
+if (sqliteDevelopmentArtifact != null) {
+    dependencies.add(sqliteArtifactRuntime.name, sqliteDevelopmentArtifact.coordinate.toString())
+    def sqliteClientDependency = spec.loader.id == 'forge'
+            ? fg.deobf(sqliteDevelopmentArtifact.coordinate.toString())
+            : sqliteDevelopmentArtifact.coordinate.toString()
+    dependencies.add(sqliteClientRuntime.name, sqliteClientDependency)
+}
 def verifySqliteClientRuntime = tasks.register('verifySqliteClientRuntime') {
+    onlyIf('an exact SQLite development artifact is available') { sqliteDevelopmentArtifact != null }
     doLast {
         Set<File> sourceArtifacts = sqliteArtifactRuntime.resolve()
         if (sourceArtifacts.size() != 1) {
@@ -538,7 +541,8 @@ def providerRowClippingTask = tasks.register('verifyProviderRowClipping', JavaEx
     description = 'Executes the target-compiled provider frame and clipping methods with independent pixel sentinels.'
     dependsOn compileProviderRowClippingProbe
     classpath = files(compileProviderRowClippingProbe.flatMap { it.destinationDirectory },
-            configurations.cpmCompositionRuntime, abiSourceSet.output, sourceSets.main.output, abiSourceSet.compileClasspath)
+            configurations.cpmCompositionRuntime, abiSourceSet.output, sourceSets.main.output,
+            spec.loader.id == 'neoforge' && spec.compileOnlyOptionalReferences ? abiSourceSet.runtimeClasspath : abiSourceSet.compileClasspath)
     javaLauncher.set(javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(spec.java.release as int) })
     mainClass.set('com.naocraftlab.skins.buildlogic.probe.ProviderRowClippingProbe')
     inputs.file(providerFrameSource)
@@ -555,6 +559,11 @@ def providerRowClippingTask = tasks.register('verifyProviderRowClipping', JavaEx
 
 def cpmIntegrationTask = tasks.register('verifyCpmIntegration', nclskinsVerifyCpmIntegrationTaskType) {
     group = 'verification'
+    if (spec.compileOnlyOptionalReferences?.cpm) {
+        logger.lifecycle('CPM runtime verification unavailable for {}: compile-only reference', targetId)
+        onlyIf('CPM runtime is available') { false }
+        return
+    }
     dependsOn tasks.named(abiSourceSet.classesTaskName), tasks.named('processResources')
     delegate.resolutionClasspath.from(abiSourceSet.output, sourceSets.main.output, abiSourceSet.compileClasspath)
     delegate.packagedClasspath.from(tasks.named('jar').flatMap { it.archiveFile })

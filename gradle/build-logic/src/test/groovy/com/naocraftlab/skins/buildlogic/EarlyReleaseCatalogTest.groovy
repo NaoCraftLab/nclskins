@@ -11,14 +11,15 @@ class EarlyReleaseCatalogTest {
     void explicitEarlyTargetRetainsIsolatedReferencesAndJoinsEveryStableSiblingOnce() {
         Map catalog = earlyCatalog()
         Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')
-        List<Map> siblings = catalog.targets.findAll { it.id != target.id }
+        List<Map> expectedRelease = catalog.targets.findAll { it.id != 'neoforge-26.4' }
+        List<Map> siblings = expectedRelease.findAll { it.id != target.id }
 
         assertEquals('3.9.11+26.4-fabric', CatalogTools.optionalDependencyVersion(
                 catalog, target, 'yet_another_config_lib_v3'))
         target.loomVersion = '1.19.7'
         CatalogTools.validate(repository, catalog)
 
-        assertEquals(catalog.targets*.id, CatalogTools.releaseTargets(catalog)*.id)
+        assertEquals(expectedRelease*.id, CatalogTools.releaseTargets(catalog)*.id)
         assertEquals(13, CatalogTools.releaseTargets(catalog)*.id.toSet().size())
         assertEquals(siblings, CatalogTools.releaseTargets(catalog).findAll { it.id != target.id })
         assertEquals('fabric-26.3', CatalogTools.optionalCompileTargetId(catalog, target, 'fancymenu'))

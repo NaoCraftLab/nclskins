@@ -26,7 +26,8 @@ final class CatalogTools {
         'loaderProfile', 'integrationProfile', 'buildProfile', 'releaseEligible'
     ] as Set
     static final Set<String> TARGET_KEYS = REQUIRED_TARGET_KEYS + ['compatibility', 'compileOnlyOptionalReferences', 'releaseStage', 'loomVersion'] as Set
-    private static final Set<String> COMPILE_REFERENCE_MODS = ['fancymenu', 'waveycapes'] as Set
+    private static final Set<String> FABRIC_REFERENCE_MODS = ['fancymenu', 'waveycapes'] as Set
+    private static final Set<String> COMPILE_REFERENCE_MODS = FABRIC_REFERENCE_MODS + ['cpm', 'yet_another_config_lib_v3']
     static final Set<String> MOD_KEYS = [
             'id', 'name', 'group', 'license', 'localization', 'descriptions', 'contact', 'links', 'platforms',
             'authors', 'icon', 'iconBlur'
@@ -157,20 +158,24 @@ final class CatalogTools {
     private static Map validateOptionalCompileReferences(Map catalog, Map target) {
         if (!target.containsKey('compileOnlyOptionalReferences')) return [:]
         Object raw = target.compileOnlyOptionalReferences
-        if (!(raw instanceof Map) || !raw || !COMPILE_REFERENCE_MODS.containsAll(raw.keySet())
-                || target.id != 'fabric-26.4' || (target.releaseEligible != false && !isEarlyReleaseTarget(target)) || target.loader?.id != 'fabric'
-                || minecraftExperimentalRuntimeVersion(target.minecraft?.version?.toString() ?: '',
-                        target.minecraft?.compileVersion?.toString() ?: '') == null) {
-            throw new IllegalArgumentException("${target.id}: optional compile references require an experimental Fabric target and recognized mods")
+        boolean fabric = target.id == 'fabric-26.4' && target.loader?.id == 'fabric' &&
+                (target.releaseEligible == false || isEarlyReleaseTarget(target)) &&
+                minecraftExperimentalRuntimeVersion(target.minecraft?.version?.toString() ?: '',
+                        target.minecraft?.compileVersion?.toString() ?: '') != null
+        boolean neoForge = target.id == 'neoforge-26.4' && target.loader?.id == 'neoforge' &&
+                target.releaseEligible == false && minecraftCompileVersion(target) == '26.4'
+        if (!(raw instanceof Map) || !raw || !(fabric || neoForge) ||
+                !(fabric ? FABRIC_REFERENCE_MODS : COMPILE_REFERENCE_MODS).containsAll(raw.keySet())) {
+            throw new IllegalArgumentException("${target.id}: optional compile references require an admitted target and recognized mods")
         }
         Map optional = catalog.optionalDependencies as Map
         raw.each { String dependency, Object donorId ->
-            if (!(donorId instanceof String) || donorId != 'fabric-26.3') {
+            if (!(donorId instanceof String) || donorId != "${target.loader.id}-26.3") {
                 throw new IllegalArgumentException("${target.id}: invalid ${dependency} compile reference donor")
             }
             Map donor = selectTarget(catalog, donorId.toString())
-            Map pins = dependency == 'fancymenu' ? optional.fancymenu?.versions as Map
-                    : optional.waveycapes?.artifacts as Map
+            Map pins = dependency == 'waveycapes' ? optional.waveycapes?.artifacts as Map
+                    : optional[dependency]?.versions as Map
             if (donor.loader?.id != target.loader.id || donor.releaseEligible != true
                     || donor.containsKey('compileOnlyOptionalReferences') || !pins?.get(donorId)
                     || pins.containsKey(target.id)) {
@@ -635,8 +640,8 @@ final class CatalogTools {
         if ((cpm.keySet() as Set) != ['side', 'projectId', 'sourceCommit', 'versions', 'predicates', 'artifacts'] as Set
                 || cpm.side != 'client' || cpm.projectId != 'h1E7sQNL'
                 || !(cpm.sourceCommit?.toString() ==~ /[0-9a-f]{40}/)
-                || !(cpm.versions instanceof Map) || (cpm.versions.keySet() as Set) != fancyTargets
-                || !(cpm.artifacts instanceof Map) || (cpm.artifacts.keySet() as Set) != fancyTargets
+                || !(cpm.versions instanceof Map) || (cpm.versions.keySet() as Set) != (fancyTargets - referenceTargets.cpm)
+                || !(cpm.artifacts instanceof Map) || (cpm.artifacts.keySet() as Set) != (fancyTargets - referenceTargets.cpm)
                 || cpm.artifacts.any { Object id, Object artifact ->
                     !(artifact instanceof Map)
                             || (artifact.keySet() as Set) != ['versionId', 'file', 'sha512'] as Set
@@ -708,8 +713,8 @@ final class CatalogTools {
                 errors.add('sqlite_jdbc must define explicit Fabric, Forge and NeoForge ranges')
             }
             if ((sqliteVersions.keySet() as Set) != targetIds ||
-                    sqliteVersions.values().any { !(it instanceof String) } ||
-                    (sqliteVersions.values() as Set) != (sqliteDevelopment.keySet() as Set)) {
+                    sqliteVersions.any { id, pin -> !(pin instanceof String) && !(id == 'neoforge-26.4' && pin == null) } ||
+                    (sqliteVersions.values().findAll { it != null } as Set) != (sqliteDevelopment.keySet() as Set)) {
                 errors.add('sqlite_jdbc must map every target to one known development artifact')
             } else {
                 sqliteDevelopment.each { Object versionId, Object rawArtifact ->
@@ -745,10 +750,10 @@ final class CatalogTools {
                     ? yacl.runtimeTargets as List : []
             if ((yacl.keySet() as Set) != ['side', 'versions', 'runtimeTargets'] as Set
                     || yacl.side != 'client'
-                    || (versions.keySet() as Set) != targetIds
+                    || (versions.keySet() as Set) != (targetIds - referenceTargets.yet_another_config_lib_v3)
                     || yaclRuntimeTargets.any { !(it instanceof String) }
                     || yaclRuntimeTargets.size() != (yaclRuntimeTargets as Set).size()
-                    || !targetIds.containsAll(yaclRuntimeTargets as Set)
+                    || !(targetIds - referenceTargets.yet_another_config_lib_v3).containsAll(yaclRuntimeTargets as Set)
                     || versions.values().any { Object version ->
                 !(version instanceof String) || !(version ==~ /3\.[0-9]+\.[0-9]+\+[^\s]+/)
             }) {
@@ -1036,7 +1041,7 @@ final class CatalogTools {
             }
             if (loader != 'fabric') {
                 String expectedBranding = loader == 'neoforge' &&
-                        minecraftDeclaration.epoch in ['26.2', '26.3']
+                        minecraftDeclaration.epoch in ['26.2', '26.3', '26.4']
                         ? 'icon-only' : 'legacy-logo'
                 if (metadata.modListBranding != expectedBranding) {
                     errors.add("${target.id}: modListBranding must be ${expectedBranding}")

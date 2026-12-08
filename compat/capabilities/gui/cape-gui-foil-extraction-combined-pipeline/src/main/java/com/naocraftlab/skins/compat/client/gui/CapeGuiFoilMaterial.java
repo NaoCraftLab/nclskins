@@ -6,6 +6,7 @@ import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.client.renderer.feature.ItemFeatureRenderer;
@@ -36,11 +37,17 @@ public final class CapeGuiFoilMaterial {
         var glintTexture = textures.getTexture(ItemFeatureRenderer.ENCHANTED_GLINT_ITEM);
         var setup = TextureSetup.doubleTexture(capeTexture.textureView(), capeTexture.sampler(),
                 glintTexture.textureView(), glintTexture.sampler());
-        graphics.guiRenderState.addGuiElement(new BlitRenderState(PIPELINE, setup,
-                new Matrix3x2f(graphics.pose()), x, y, x + width, y + height,
+        CapeGuiSubmission.submit(graphics, blit(setup, graphics.pose(), CapeGuiSubmission.scissor(graphics),
+                x, y, width, height, u, v, sourceWidth, sourceHeight, textureWidth, textureHeight));
+    }
+
+    static BlitRenderState blit(TextureSetup setup, Matrix3x2f pose, ScreenRectangle scissor,
+                                int x, int y, int width, int height, float u, float v,
+                                int sourceWidth, int sourceHeight, int textureWidth, int textureHeight) {
+        return new BlitRenderState(PIPELINE, setup, new Matrix3x2f(pose), x, y, x + width, y + height,
                 u / textureWidth, (u + sourceWidth) / textureWidth,
                 v / textureHeight, (v + sourceHeight) / textureHeight,
-                -1, graphics.scissorStack.peek()));
+                -1, scissor);
     }
 
     private CapeGuiFoilMaterial() {}

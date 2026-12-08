@@ -8,6 +8,54 @@ class OptionalCompileReferenceTest {
     private final File repository = new File('../..').canonicalFile
 
     @Test
+    void finalNeoForgeUsesOnlyLocalSameLoaderCompileReferences() {
+        Map catalog = CatalogTools.loadCatalog(repository)
+        Map target = CatalogTools.selectTarget(catalog, 'neoforge-26.4')
+        assertEquals('26.4', CatalogTools.minecraftCompileVersion(target))
+        assertFalse(UpdateCatalogSite.catalog(catalog, []).targets.containsKey(target.id))
+        assertThrows(IllegalArgumentException) { UpdateCatalogSite.nativeCatalog(catalog, [], target.id) }
+        assertFalse(CatalogTools.optionalDependencyDevelopmentRuntimeEnabled(catalog, target, 'yet_another_config_lib_v3'))
+        assertNull(CatalogTools.optionalDevelopmentArtifact(catalog, target, 'sqlite_jdbc'))
+        assertFalse(CatalogTools.releaseTargets(catalog).any { it.id == target.id })
+        ['cpm', 'fancymenu', 'waveycapes', 'yet_another_config_lib_v3'].each { mod ->
+            assertEquals('neoforge-26.3', CatalogTools.optionalCompileTargetId(catalog, target, mod))
+        }
+        CatalogTools.validate(repository, catalog)
+    }
+
+    @Test
+    void localNeoForgeCannotPromoteOrReplaceAnExactOrForeignPin() {
+        ['promote', 'foreign', 'exact', 'fancyRuntime'].each { mutation ->
+            Map catalog = CatalogTools.loadCatalog(repository)
+            Map target = CatalogTools.selectTarget(catalog, 'neoforge-26.4')
+            switch (mutation) {
+                case 'promote': target.releaseEligible = true; break
+                case 'foreign': target.compileOnlyOptionalReferences.cpm = 'fabric-26.3'; break
+                case 'exact': catalog.optionalDependencies.cpm.versions[target.id] = 'exactPin'; break
+                case 'fancyRuntime': catalog.optionalDependencies.fancymenu.runtimeArtifacts[target.id] = ['donor']; break
+            }
+            assertThrows(IllegalArgumentException, {
+                CatalogTools.optionalCompileTargetId(catalog, target, 'cpm')
+            }, mutation)
+        }
+    }
+
+    @Test
+    void cpmReferenceNeverEntersTestRuntime() {
+        Map catalog = CatalogTools.loadCatalog(repository)
+        def project = org.gradle.testfixtures.ProjectBuilder.builder().build()
+        project.pluginManager.apply('java')
+        project.ext.targetCatalog = catalog
+        project.ext.targetSpec = CatalogTools.selectTarget(catalog, 'neoforge-26.4')
+        project.ext.nclskinsCatalogTools = CatalogTools
+        project.ext.nclskinsCpmCompileConfiguration = 'compileOnly'
+        project.apply(from: new File(repository, 'gradle/cpm-conventions.gradle'))
+        assertTrue(project.configurations.testRuntimeClasspath.allDependencies.empty)
+        assertEquals([catalog.optionalDependencies.cpm.versions['neoforge-26.3']],
+                project.configurations.compileOnly.dependencies*.version)
+    }
+
+    @Test
     void experimentalTargetResolvesDonorPinsButRemainsOutsideReleaseSelection() {
         Map catalog = CatalogTools.loadCatalog(repository)
         Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')

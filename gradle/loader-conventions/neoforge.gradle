@@ -17,8 +17,9 @@ repositories {
     }
 }
 
-def yaclVersion = nclskinsCatalogTools.optionalDependencyVersion(
+String yaclCompileId = nclskinsCatalogTools.optionalCompileTargetId(
         targetCatalog, targetSpec, 'yet_another_config_lib_v3')
+def yaclVersion = targetCatalog.optionalDependencies.yet_another_config_lib_v3.versions[yaclCompileId]
 def yaclDevelopmentRuntimeEnabled = nclskinsCatalogTools.optionalDependencyDevelopmentRuntimeEnabled(
         targetCatalog, targetSpec, 'yet_another_config_lib_v3')
 def parchmentVersion = nclskinsCatalogTools.parchmentVersion(targetCatalog, targetSpec)

@@ -31,9 +31,12 @@ final class ProviderRowClippingRegistrationTest {
                  'com/naocraftlab/skins/compat/client/identifier/submission/NclSkinsScreen.class'],
                 ['identifier-extraction-menu-tab-glfw', 'extraction',
                  'compat/capabilities/gui/extraction-shared/src/main/java/com/naocraftlab/skins/compat/client/identifier/extraction/NclSkinsScreen.java',
+                 'com/naocraftlab/skins/compat/client/identifier/extraction/NclSkinsScreen.class'],
+                ['identifier-extraction-context-input-constants', 'extraction',
+                 'compat/capabilities/gui/extraction-shared/src/main/java/com/naocraftlab/skins/compat/client/identifier/extraction/NclSkinsScreen.java',
                  'com/naocraftlab/skins/compat/client/identifier/extraction/NclSkinsScreen.class']
         ].each { List<String> binding ->
-            File root = directory.resolve(binding[1]).toFile().canonicalFile; root.mkdirs()
+            File root = directory.resolve(binding[0]).toFile().canonicalFile; root.mkdirs()
             def project = ProjectBuilder.builder().withProjectDir(root).build()
             project.pluginManager.apply('java')
             project.configurations.create('cpmCompositionRuntime')
@@ -42,8 +45,9 @@ final class ProviderRowClippingRegistrationTest {
 import groovy.json.JsonSlurper
 ext.repositoryRoot = layout.projectDirectory
 ext.abiSourceSet = sourceSets.main
-ext.spec = [capabilities: [gui: 'BINDING'], java: [release: 17]]
-'''.replace('BINDING', binding[0]) + registration + '''
+ext.spec = [capabilities: [gui: 'BINDING'], java: [release: 17], loader: [id: 'LOADER'], compileOnlyOptionalReferences: REFERENCES]
+'''.replace('BINDING', binding[0]).replace('LOADER', binding[0] == 'identifier-extraction-context-input-constants' ? 'neoforge' : 'fabric')
+                    .replace('REFERENCES', binding[0] == 'identifier-extraction-context-input-constants' ? "[cpm: 'neoforge-26.3']" : '[:]') + registration + '''
 def capabilityAbiTask = tasks.register('verifyCapabilityAbi')
 def modMenuAbiTask = null
 def fancyMenuAbiTask = tasks.register('verifyFancyMenuAbi')

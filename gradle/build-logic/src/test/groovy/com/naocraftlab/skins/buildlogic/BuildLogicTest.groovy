@@ -168,7 +168,7 @@ public final class TmpProbe {
         assertEquals(
                 catalog.targets.collect { "targets/${it.minecraft.version}/${it.loader.id}".toString() },
                 catalog.targets.collect { it.path })
-        assertEquals(13, catalog.targets.size())
+        assertEquals(14, catalog.targets.size())
         assertEquals(13, CatalogTools.releaseTargets(catalog).size())
         assertEquals('NCL Skins Plugin', catalog.serverPlugin.name)
         assertEquals('nclskins-plugin', catalog.serverPlugin.slug)
@@ -321,7 +321,7 @@ public final class TmpProbe {
     }
 
     @Test
-    void sqliteDevelopmentRuntimeIsExactAndAvailableToEveryClientTarget() {
+    void sqliteDevelopmentRuntimeIsExactWhereAvailable() {
         Map artifact = CatalogTools.optionalDevelopmentArtifact(
                 catalog, CatalogTools.selectTarget(catalog, 'fabric-26.3'), 'sqlite_jdbc')
         assertEquals([
@@ -339,7 +339,7 @@ public final class TmpProbe {
         assertEquals(catalog.targets.collect { it.id } as Set,
                 catalog.optionalDependencies.sqlite_jdbc.developmentVersions.keySet() as Set)
         catalog.targets.each { Map target ->
-            assertEquals(artifact, CatalogTools.optionalDevelopmentArtifact(
+            assertEquals(target.id == 'neoforge-26.4' ? null : artifact, CatalogTools.optionalDevelopmentArtifact(
                     catalog, target, 'sqlite_jdbc'))
         }
         assertThrows(IllegalArgumentException) {
@@ -1150,7 +1150,8 @@ public final class TmpProbe {
                 'neoforge-26.2'   : 'avatar-pip-extraction-simple-model-attack-time-neoforge',
                 'fabric-26.3'     : 'avatar-pip-extraction-simple-model-no-attack-time-fabric',
                 'fabric-26.4'     : 'avatar-pip-extraction-simple-model-no-attack-time-fabric',
-                'neoforge-26.3'   : 'avatar-pip-extraction-simple-model-no-attack-time-neoforge'
+                'neoforge-26.3'   : 'avatar-pip-extraction-simple-model-no-attack-time-neoforge',
+                'neoforge-26.4'   : 'avatar-pip-extraction-simple-model-no-attack-time-neoforge'
         ]
         Set<String> registrationBundles = expected.values() as Set
 
@@ -1569,7 +1570,7 @@ public final class TmpProbe {
                 assertEquals(2, metadata.readLines().count { it == 'issueTrackerURL="https://github.com/NaoCraftLab/nclskins/issues"' })
                 assertTrue(metadata.contains('[modproperties.nclskins]\ncatalogueImageIcon="icon.png"'))
                 if (target.metadata.modListBranding == 'icon-only') {
-                    assertTrue(target.id in ['neoforge-26.2', 'neoforge-26.3'])
+                    assertTrue(target.id in ['neoforge-26.2', 'neoforge-26.3', 'neoforge-26.4'])
                     assertFalse(metadata.contains('logoFile='))
                     assertFalse(metadata.contains('logoBlur='))
                     assertTrue(metadata.contains('iconFile="icon.png"'))
@@ -1585,11 +1586,12 @@ public final class TmpProbe {
                 assertTrue(metadata.contains("javaVersion=\"[${target.java.release},)\""))
                 assertTrue(metadata.contains('showAsResourcePack=false'))
                 assertTrue(metadata.contains('showAsDataPack=false'))
-                assertTrue(metadata.contains(
+                assertEquals(target.releaseEligible, metadata.contains(
                         'updateJSONURL="https://naocraftlab.github.io/nclskins/' +
                         "updates/v1/native/${target.id}.json\""))
                 assertTrue(metadata.contains('modId="sqlite_jdbc"'))
-                assertTrue(metadata.contains('modId="yet_another_config_lib_v3"'))
+                assertEquals(target.id != 'neoforge-26.4', metadata.contains('modId="yet_another_config_lib_v3"'))
+                if (!target.releaseEligible) assertFalse(metadata.contains('updateJSONURL='))
                 assertTrue(metadata.contains('type="optional"'))
                 assertTrue(metadata.contains('side="CLIENT"'))
                 assertTrue(metadata.contains("file=\"${target.metadata.accessTransformer}\""))
@@ -1705,11 +1707,12 @@ public final class TmpProbe {
                 IdeaRunConfigurations.RUN_KINDS.size() +
                 catalog.serverPluginTopologies.size(), taskNames.size())
         List<String> configurationNames = IdeaRunConfigurations.orderedConfigurationNames(catalog)
-        assertEquals(86, configurationNames.size())
-        assertEquals(86, configurationNames.toSet().size())
+        assertEquals(89, configurationNames.size())
+        assertEquals(89, configurationNames.toSet().size())
         assertTrue(configurationNames.containsAll([
                 '26.3:paper:runServer', '26.3:folia:runServer',
-                '26.4:fabric:runClient', '26.4:fabric:runClientLicensed', '26.4:fabric:runServer'
+                '26.4:fabric:runClient', '26.4:fabric:runClientLicensed', '26.4:fabric:runServer',
+                '26.4:neoforge:runClient', '26.4:neoforge:runClientLicensed', '26.4:neoforge:runServer'
         ]))
         assertEquals('26.1', IdeaRunConfigurations.displayFolder('26.1'))
         assertEquals('26.1.1', IdeaRunConfigurations.displayFolder('26.1.1'))

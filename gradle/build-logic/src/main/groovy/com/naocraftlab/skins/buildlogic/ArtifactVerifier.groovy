@@ -641,7 +641,9 @@ final class ArtifactVerifier {
         if (names.contains(metadataPath)) {
             String metadata = new String(read(archive, metadataPath), StandardCharsets.UTF_8)
             String expectedUrl = MetadataRenderer.nativeUpdatesUrl(target)
-            if (!metadata.contains("updateJSONURL=\"${expectedUrl}\"")) {
+            if (loader == 'neoforge' && target.releaseEligible == false) {
+                if (metadata.contains('updateJSONURL=')) errors.add("${target.id}: local metadata advertises an unpublished update endpoint")
+            } else if (!metadata.contains("updateJSONURL=\"${expectedUrl}\"")) {
                 errors.add("${target.id}: native metadata lacks exact update endpoint")
             }
         }

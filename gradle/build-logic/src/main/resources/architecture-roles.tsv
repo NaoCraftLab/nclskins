@@ -75,6 +75,7 @@ com/naocraftlab/skins/compat/client/MinecraftGameSessionTokenSource	infrastructu
 com/naocraftlab/skins/compat/client/MinecraftServerAppearanceRefreshNotifier	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/cape/mixin/CapeLayerTransparencyMixin	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/gui/CapeGuiFoilMaterial	infrastructure	client	native	internal
+com/naocraftlab/skins/compat/client/gui/CapeGuiSubmission	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/identifier/CapeMaterialSnapshot	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/identifier/CapeMaterialSnapshot$Carrier	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/identifier/IdentifierAppearanceSink	infrastructure	client	native	internal

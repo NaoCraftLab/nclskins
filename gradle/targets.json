@@ -629,6 +629,7 @@
         "neoforge-26.3": "WZJI2jni"
       },
       "runtimeArtifacts": {
+        "neoforge-26.4": [],
         "fabric-1.20.1": [
           "maven.modrinth:Wq5SjeWM:ywyEnvpm",
           "maven.modrinth:J81TRJWm:RlBGFlWp",
@@ -684,6 +685,7 @@
         ]
       },
       "runtimeUnavailableTargets": [
+        "neoforge-26.4",
         "fabric-26.4",
         "fabric-26.1",
         "neoforge-26.1"
@@ -702,6 +704,7 @@
         "neoforge": "[3.53.0.0,)"
       },
       "developmentVersions": {
+        "neoforge-26.4": null,
         "fabric-1.20.1": "EEE7nXWy",
         "forge-1.20.1": "EEE7nXWy",
         "fabric-1.21.1": "EEE7nXWy",
@@ -1263,7 +1266,13 @@
       "requires": []
     },
     "cape-gui-foil-extraction-combined-pipeline": {
-      "java": ["compat/capabilities/gui/cape-gui-foil-extraction-combined-pipeline/src/main/java"],
+      "java": ["compat/capabilities/gui/cape-gui-foil-extraction-combined-pipeline/src/main/java", "compat/capabilities/gui/cape-gui-foil-extraction-combined-pipeline/src/fields/java"],
+      "resources": ["compat/capabilities/gui/cape-gui-foil-extraction-combined/src/main/resources"],
+      "side": "client",
+      "requires": []
+    },
+    "cape-gui-foil-extraction-combined-pipeline-methods": {
+      "java": ["compat/capabilities/gui/cape-gui-foil-extraction-combined-pipeline/src/main/java", "compat/capabilities/gui/cape-gui-foil-extraction-combined-pipeline/src/methods/java"],
       "resources": ["compat/capabilities/gui/cape-gui-foil-extraction-combined/src/main/resources"],
       "side": "client",
       "requires": []
@@ -1972,6 +1981,7 @@
     "identifier-texture-registry": {"bundle": "identifier-texture-registry", "abiImplementation": "identifier-texture-registry"},
     "identifier-provider-texture-registry": {"bundle": "identifier-provider-texture-registry", "abiImplementation": "identifier-provider-texture-registry"},
     "cape-gui-foil-extraction-combined-pipeline": {"bundle": "cape-gui-foil-extraction-combined-pipeline", "abiImplementation": "cape-gui-foil-extraction-combined-pipeline"},
+    "cape-gui-foil-extraction-combined-pipeline-methods": {"bundle": "cape-gui-foil-extraction-combined-pipeline-methods", "abiImplementation": "cape-gui-foil-extraction-combined-pipeline-methods"},
     "remote-player-preview": {"bundle": "remote-player-preview", "abiImplementation": "remote-player-preview"},
     "player-skin-preview": {"bundle": "player-skin-preview", "abiImplementation": "player-skin-preview"},
     "avatar-pip-submission-fabric": {"bundle": "avatar-pip-submission-fabric", "abiImplementation": "avatar-pip-submission"},
@@ -3051,6 +3061,99 @@
         "remapJar": false,
         "mavenArtifactId": "nclskins-neoforge-26.3",
         "automaticModuleName": "com.naocraftlab.skins.neoforge.identifier.extraction.plainmodel"
+      }
+    },
+    {
+      "id": "neoforge-26.4",
+      "releaseEligible": false,
+      "epochProfile": "identifier-extraction-context-authlib12",
+      "loaderProfile": "neoforge-loader",
+      "integrationProfile": "neoforge-extraction",
+      "buildProfile": "neoforge-moddev",
+      "path": "targets/26.4/neoforge",
+      "minecraft": {
+        "version": "26.4",
+        "predicate": "[26.4,)",
+        "epoch": "26.4"
+      },
+      "loader": {
+        "id": "neoforge",
+        "version": "26.4.0.0-beta",
+        "predicate": "[26.4.0.0-beta,)",
+        "apiVersion": null,
+        "apiPredicate": null,
+        "modMenuVersion": null
+      },
+      "java": {
+        "release": 25,
+        "classfileMajor": 69,
+        "buildJdk": 25
+      },
+      "development": {
+        "serverPort": 25582
+      },
+      "gradleFamily": "modern",
+      "sourceLayout": "single",
+      "capabilities": {
+        "gui": "identifier-extraction-context-input-constants",
+        "guiCapeMaterial": "cape-gui-foil-extraction-combined-pipeline-methods",
+        "textures": "identifier-provider-texture-registry",
+        "preview": "avatar-pip-extraction-simple-model-no-attack-time-neoforge",
+        "appearance": "cape-foil-combined-stage-selector",
+        "loaderScreen": "neoforge-extraction",
+        "updateNotification": "native-static-catalog",
+        "session": "minecraft-user-v1",
+        "clientExecutor": "minecraft-client-executor-v1",
+        "filePicker": "sdl-dialog-safe-v1",
+        "bundledSkin": "vanilla-pack-identifier-provider",
+        "currentAppearance": "avatar-state-current-player",
+        "serverSignal": "neoforge-identifier-v1",
+        "serverSignalReceiver": "neoforge-identifier-receiver-v1",
+        "serverProfileVerification": "profile-verification-authlib-v10",
+        "serverProfileMutation": "profile-mutation-authlib-v9",
+        "serverTracking": "tracking-chunkmap-level-v2",
+        "serverPlayerInfoPublication": "player-info-initialize-v1",
+        "serverLoader": "neoforge-server-v1",
+        "skinExtensionEnvironment": "neoforge-resource-stack-v1"
+      },
+      "metadata": {
+        "files": [
+          "META-INF/neoforge.mods.toml",
+          "resourcepacks/mojang_collections/pack.mcmeta"
+        ],
+        "modLoader": "javafml",
+        "loaderVersion": "[13,)",
+        "modListBranding": "icon-only",
+        "entrypointClass": "com/naocraftlab/skins/loader/neoforge/NclSkinsNeoForgeMod.class",
+        "clientEntrypointClass": "com/naocraftlab/skins/loader/neoforge/NclSkinsNeoForgeClient.class",
+        "accessTransformer": "META-INF/accesstransformer.cfg",
+        "packFormat": [
+          104,
+          0
+        ],
+        "mixins": [
+          "nclskins.player-skin-providers.mixins.json",
+          "nclskins.cape-foil-combined.mixins.json",
+          "nclskins.cape-pass-prepared.mixins.json",
+          "nclskins.identifier-extraction.mixins.json",
+          "nclskins.keybindings.mixins.json",
+          "nclskins.cpm.mixins.json"
+        ],
+        "serverMixins": [
+          "nclskins.authlib9.mixins.json"
+        ]
+      },
+      "artifact": {
+        "file": "nclskins-{modVersion}+26.4-neoforge.jar",
+        "remapJar": false,
+        "mavenArtifactId": "nclskins-neoforge-26.4",
+        "automaticModuleName": "com.naocraftlab.skins.neoforge.identifier.extraction.context"
+      },
+      "compileOnlyOptionalReferences": {
+        "cpm": "neoforge-26.3",
+        "fancymenu": "neoforge-26.3",
+        "waveycapes": "neoforge-26.3",
+        "yet_another_config_lib_v3": "neoforge-26.3"
       }
     }
   ]
