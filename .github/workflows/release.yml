@@ -197,22 +197,27 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
+          NCLSKINS_STANDALONE_READBACK_ONLY: ${{ needs.plan.outputs.resumed == 'true' || github.run_attempt != '1' }}
         run: ./gradlew preflightGithubRelease preflightReleasePlatforms -PreleaseBundle=release-bundle --no-daemon
       - name: Publish missing marketplace files
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
           CURSEFORGE_UPLOAD_TOKEN: ${{ secrets.CURSEFORGE_UPLOAD_TOKEN }}
+          NCLSKINS_STANDALONE_READBACK_ONLY: ${{ needs.plan.outputs.resumed == 'true' || github.run_attempt != '1' }}
         run: ./gradlew publishReleasePlatforms -PreleaseBundle=release-bundle --no-daemon
       - name: Publish GitHub production JARs
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: ./gradlew publishGithubRelease -PreleaseBundle=release-bundle --no-daemon
+      - name: Record the catalog deployment handoff
+        if: needs.plan.outputs.version == '1.4.0-beta.4'
+        run: printf '%s\n' 'Deploy the update catalog through publish-update-catalog.yml on main after verifying the added asset. The Pages environment does not admit release branches.' >> "$GITHUB_STEP_SUMMARY"
 
   update-catalog:
     name: Publish static update catalog
     needs: [plan, publish]
-    if: needs.publish.result == 'success'
+    if: needs.publish.result == 'success' && needs.plan.outputs.version != '1.4.0-beta.4'
     permissions:
       contents: read
       pages: write

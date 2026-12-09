@@ -116,6 +116,9 @@ abstract class PlanReleaseTask extends DefaultTask {
             Map manifest = PublicationSupport.loadManifest(temporary)
             Map plan = ReleasePlan.load(new File(temporary, 'release-plan.json'))
             ReleaseProcess.requireResume(run, resume, repository, requested, plan)
+            if (StandaloneBackfill.supports(requested) && plan.sourceCommit != admission.source) {
+                throw new IllegalStateException('Standalone resume requires the exact original workflow source')
+            }
             ReleaseSelection.git(repositoryDirectory.get().asFile,
                     ['merge-base', '--is-ancestor', plan.sourceCommit.toString(), admission.lane.toString()])
             if (manifest.releasePlanDigest != plan.digest) throw new IllegalStateException('Resume bundle differs from plan')
@@ -145,8 +148,9 @@ abstract class PlanReleaseTask extends DefaultTask {
         PublishGithubReleaseTask github = project.tasks.getByName('preflightGithubRelease') as PublishGithubReleaseTask
         String githubToken = local ? null : github.requireEnvironment('GITHUB_TOKEN')
         String repositoryName = local ? null : github.requireRepository()
+        Map tagReference = null
         if (!local) {
-        Map tagReference = github.json(github.request('GET',
+        tagReference = github.json(github.request('GET',
                 "${github.apiBase()}/repos/${repositoryName}/git/ref/tags/${version}",
                 github.headers(githubToken), null, null, [200] as Set<Integer>, githubToken)) as Map
         String remoteTagCommit = PublishGithubReleaseTask.resolveTagCommit(tagReference) { String object ->
@@ -174,13 +178,25 @@ abstract class PlanReleaseTask extends DefaultTask {
         File output = outputDirectory.get().asFile
         if (output.exists() && !output.deleteDir()) throw new IllegalStateException('Cannot reset release plan output')
         Files.createDirectories(new File(output, 'assets').toPath())
+        boolean standalone = !local && !pluginOnly && StandaloneBackfill.supports(version)
+        if (standalone) {
+            String localTagObject = ReleaseSelection.git(repository, ['rev-parse', "refs/tags/${version}"]).trim()
+            StandaloneBackfill.requireIdentity(existing, tagReference.object.sha as String, tagCommit, version)
+            if (repositoryName != 'NaoCraftLab/nclskins' || existing.draft != false || branch != StandaloneBackfill.branch(version) ||
+                    localTagObject != tagReference.object.sha ||
+                    existing.assets.any { it.name?.toString()?.startsWith('nclskins-plugin-') } ||
+                    ServerPluginVersion.atRef(repository, tagCommit, version) != ServerPluginVersion.load(repository)) {
+                throw new IllegalStateException('Standalone backfill requires the unchanged historical plugin coordinate and a published release')
+            }
+        }
         Map state = pluginState(repository, catalog, requested)
         String pluginNotes = pluginReleaseNotes(repository, state)
-        List<Map> components = (pluginOnly ? [] : CatalogTools.releaseTargets(catalog)).collect { Map target ->
+        List<Map> components = (pluginOnly ? [] : CatalogTools.releaseTargets(catalog, version)).collect { Map target ->
             AssembleReleaseTask.publicationTarget(catalog, target, release,
                     ReleasePlan.placeholder(AssembleReleaseTask.artifactName(target, version), 'mod', target.id.toString()),
                     ReleasePlan.placeholder(AssembleReleaseTask.sourceArtifactName(target, version), 'mod-sources', target.id.toString()))
         }
+        if (standalone) components.find { it.id == 'fabric-26.4' }.historicalFabricListing = true
         String pluginVersion = state.pluginVersion ?: version
         String pluginFile = "nclskins-plugin-${pluginVersion}.jar"
         boolean existingPlugin = existing?.assets?.any { it.name == pluginFile }
@@ -195,7 +211,7 @@ abstract class PlanReleaseTask extends DefaultTask {
                     asset: ReleasePlan.placeholder(pluginFile, 'server-plugin', null),
                     sourcesAsset: ReleasePlan.placeholder(pluginFile.replace('.jar', '-sources.jar'), 'server-plugin-sources', null)])
         }
-        Map manifest = [platforms: catalog.mod.platforms, releaseNotes: [text: release.notes]]
+        Map manifest = [version: version, componentKind: release.componentKind, platforms: catalog.mod.platforms, releaseNotes: [text: release.notes]]
         Map inventories = local ? [modrinth: components.collectEntries { [(it.id): []] },
                 curseforge: components.collectEntries { [(it.id): []] }] :
                 platforms.fetchAll(manifest, components, modrinthToken, curseKey)
@@ -246,7 +262,7 @@ abstract class PlanReleaseTask extends DefaultTask {
         if (!local) verifyAvailability(platforms, components.findAll { !it.preserve }, modrinthToken, curseUploadToken)
         Map plan = ReleasePlan.seal([schemaVersion: 2, version: version, requestedVersion: requested, componentKind: release.componentKind,
                 mode: local ? 'local' : existing == null ? 'tag' : 'backfill', sourceCommit: commit, tagCommit: tagCommit,
-                sourceBranch: branch,
+                sourceBranch: branch, tagObject: standalone ? tagReference.object.sha : null,
                 catalogCommit: commit, release: release, serverState: state, pluginNotes: pluginNotes,
                 platforms: catalog.mod.platforms, existingRelease: existing == null ? null :
                     [id: existing.id, body: existing.body, name: existing.name, prerelease: existing.prerelease],

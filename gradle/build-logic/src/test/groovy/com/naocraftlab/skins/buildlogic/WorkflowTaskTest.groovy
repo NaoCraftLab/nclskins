@@ -79,7 +79,8 @@ final class WorkflowTaskTest {
         File catalog = new File(root, 'gradle/targets.json')
         catalog.parentFile.mkdirs()
         Map data = CatalogTools.loadCatalog(new File(System.getProperty('repositoryRoot', '../..')))
-        CatalogTools.selectTarget(data, 'neoforge-26.3').releaseEligible = false
+        String unpublishedTarget = 'neoforge-26.4'
+        CatalogTools.selectTarget(data, unpublishedTarget).releaseEligible = false
         catalog.text = CatalogTools.json(data)
         ReleaseSelection.git(root, ['init', '-q', '-b', 'main'])
         String sha = commitCatalog('catalog')
@@ -98,7 +99,7 @@ final class WorkflowTaskTest {
         def asset = { String name -> [name: name, browser_download_url:
                 'https://github.com/NaoCraftLab/nclskins/releases/download/1.0.0/' + name.replace('+', '%2B')] }
         String mod = CatalogTools.selectTarget(data, 'fabric-26.2').artifact.file.replace('{modVersion}', '1.0.0')
-        String experimental = CatalogTools.selectTarget(data, 'neoforge-26.3').artifact.file.replace('{modVersion}', '1.0.0')
+        String experimental = CatalogTools.selectTarget(data, unpublishedTarget).artifact.file.replace('{modVersion}', '1.0.0')
         Map release = [draft: false, tag_name: '1.0.0', html_url: 'https://github.com/NaoCraftLab/nclskins/releases/tag/1.0.0',
                 assets: [asset(mod), asset(experimental), asset('nclskins-plugin-1.0.0.1.jar')]]
         List calls = []
@@ -106,8 +107,8 @@ final class WorkflowTaskTest {
         task.generate()
         File common = new File(output, 'updates/v1/catalog.json')
         byte[] before = common.bytes
-        assertFalse(common.text.contains('neoforge-26.3'))
-        assertFalse(new File(output, 'updates/v1/native/neoforge-26.3.json').exists())
+        assertFalse(common.text.contains(unpublishedTarget))
+        assertFalse(new File(output, "updates/v1/native/${unpublishedTarget}.json").exists())
         release.assets[-1] = asset('nclskins-plugin-1.0.0.2.jar')
         task.generate()
         assertArrayEquals(before, common.bytes)

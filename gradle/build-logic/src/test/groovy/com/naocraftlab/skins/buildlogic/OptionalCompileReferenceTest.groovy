@@ -13,7 +13,7 @@ class OptionalCompileReferenceTest {
     @Test
     void actualCpmConventionKeepsTheExactReferenceOutOfRuntime() {
         Map catalog = CatalogTools.loadCatalog(repository)
-        ['fabric-26.4': 'cxjd3tij', 'fabric-26.3': 'y57itTtd'].each { id, pin ->
+        ['fabric-26.4': 'cxjd3tij', 'fabric-26.3': 'y57itTtd', 'neoforge-26.4': 'bl0g58z6'].each { id, pin ->
             Map target = CatalogTools.selectTarget(catalog, id)
             File root = new File(workspace, id)
             assertTrue(root.mkdir())
@@ -33,8 +33,62 @@ class OptionalCompileReferenceTest {
             assertEquals([pin], cpm('compileClasspath')*.version)
             assertFalse(cpm('compileClasspath').first().transitive)
             assertTrue(cpm('runtimeClasspath').isEmpty())
-            assertEquals(id == 'fabric-26.4' ? [] : [pin], cpm('testRuntimeClasspath')*.version)
+            assertEquals(id.endsWith('-26.4') ? [] : [pin], cpm('testRuntimeClasspath')*.version)
         }
+    }
+
+    @Test
+    void finalNeoForgeUsesOnlyLocalSameLoaderCompileReferences() {
+        Map catalog = CatalogTools.loadCatalog(repository)
+        Map target = CatalogTools.selectTarget(catalog, 'neoforge-26.4')
+        assertEquals('26.4', CatalogTools.minecraftCompileVersion(target))
+        assertFalse(UpdateCatalogSite.catalog(catalog, []).targets.containsKey(target.id))
+        assertEquals([:], UpdateCatalogSite.nativeCatalog(catalog, [], target.id).promos)
+        assertTrue(CatalogTools.releaseTargets(catalog, '1.3.2').contains(target))
+        assertFalse(CatalogTools.releaseTargets(catalog, '1.3.3').contains(target))
+        assertFalse(CatalogTools.optionalDependencyDevelopmentRuntimeEnabled(catalog, target, 'yet_another_config_lib_v3'))
+        assertNull(CatalogTools.optionalDevelopmentArtifact(catalog, target, 'sqlite_jdbc'))
+        assertFalse(CatalogTools.releaseTargets(catalog).any { it.id == target.id })
+        ['cpm', 'fancymenu', 'waveycapes', 'yet_another_config_lib_v3'].each { mod ->
+            assertEquals('neoforge-26.3', CatalogTools.optionalCompileTargetId(catalog, target, mod))
+        }
+        assertTrue(CatalogTools.historicalTargets(catalog).contains(target))
+    }
+
+    @Test
+    void localNeoForgeCannotPromoteOrReplaceAnExactOrForeignPin() {
+        ['missingReference', 'foreign', 'exact', 'fancyRuntime', 'cpmRuntime', 'yaclRuntime', 'loader', 'minecraft'].each { mutation ->
+            Map catalog = CatalogTools.loadCatalog(repository)
+            Map target = CatalogTools.selectTarget(catalog, 'neoforge-26.4')
+            switch (mutation) {
+                case 'loader': target.loader.id = 'fabric'; break
+                case 'minecraft': target.minecraft.compileVersion = '26.4-pre-3'; break
+                case 'cpmRuntime': catalog.optionalDependencies.cpm.artifacts[target.id] = 'donor'; break
+                case 'yaclRuntime': catalog.optionalDependencies.yet_another_config_lib_v3.runtimeTargets += target.id; break
+                case 'missingReference': target.compileOnlyOptionalReferences.remove('waveycapes'); break
+                case 'foreign': target.compileOnlyOptionalReferences.cpm = 'fabric-26.3'; break
+                case 'exact': catalog.optionalDependencies.cpm.versions[target.id] = 'exactPin'; break
+                case 'fancyRuntime': catalog.optionalDependencies.fancymenu.runtimeArtifacts[target.id] = ['donor']; break
+            }
+            assertThrows(IllegalArgumentException, {
+                CatalogTools.optionalCompileTargetId(catalog, target, 'cpm')
+            }, mutation)
+        }
+    }
+
+    @Test
+    void cpmReferenceNeverEntersTestRuntime() {
+        Map catalog = CatalogTools.loadCatalog(repository)
+        def project = org.gradle.testfixtures.ProjectBuilder.builder().build()
+        project.pluginManager.apply('java')
+        project.ext.targetCatalog = catalog
+        project.ext.targetSpec = CatalogTools.selectTarget(catalog, 'neoforge-26.4')
+        project.ext.nclskinsCatalogTools = CatalogTools
+        project.ext.nclskinsCpmCompileConfiguration = 'compileOnly'
+        project.apply(from: new File(repository, 'gradle/cpm-conventions.gradle'))
+        assertTrue(project.configurations.testRuntimeClasspath.allDependencies.empty)
+        assertEquals([catalog.optionalDependencies.cpm.versions['neoforge-26.3']],
+                project.configurations.compileOnly.dependencies*.version)
     }
 
     @Test
@@ -44,7 +98,7 @@ class OptionalCompileReferenceTest {
         target.releaseEligible = false
         target.remove('releaseStage')
 
-        assertEquals(13, catalog.targets.size())
+        assertEquals(14, catalog.targets.size())
         assertEquals(12, CatalogTools.releaseTargets(catalog).size())
         assertEquals(false, target.releaseEligible)
         assertFalse(CatalogTools.releaseTargets(catalog).any { it.id == target.id })

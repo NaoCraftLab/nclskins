@@ -78,7 +78,8 @@ repositories {
 
 def sqliteDevelopmentArtifact = nclskinsCatalogTools.optionalDevelopmentArtifact(
         catalog, spec, 'sqlite_jdbc')
-if (sqliteDevelopmentArtifact == null) {
+def sqlitePins = catalog.optionalDependencies.sqlite_jdbc.developmentVersions
+if (sqliteDevelopmentArtifact == null && !(targetId == 'neoforge-26.4' && sqlitePins.containsKey(targetId) && sqlitePins[targetId] == null)) {
     throw new GradleException("Missing SQLite development artifact for ${targetId}")
 }
 def sqliteArtifactRuntime = configurations.create('nclskinsSqliteArtifactRuntime') {
@@ -87,20 +88,22 @@ def sqliteArtifactRuntime = configurations.create('nclskinsSqliteArtifactRuntime
     transitive = false
     visible = false
 }
-dependencies.add(
-        sqliteArtifactRuntime.name,
-        sqliteDevelopmentArtifact.coordinate.toString())
+
 def sqliteClientRuntime = configurations.create('nclskinsSqliteClientRuntime') {
     canBeConsumed = false
     canBeResolved = true
     transitive = false
     visible = false
 }
-def sqliteClientDependency = spec.loader.id == 'forge'
-        ? fg.deobf(sqliteDevelopmentArtifact.coordinate.toString())
-        : sqliteDevelopmentArtifact.coordinate.toString()
-dependencies.add(sqliteClientRuntime.name, sqliteClientDependency)
+if (sqliteDevelopmentArtifact != null) {
+    dependencies.add(sqliteArtifactRuntime.name, sqliteDevelopmentArtifact.coordinate.toString())
+    def sqliteClientDependency = spec.loader.id == 'forge'
+            ? fg.deobf(sqliteDevelopmentArtifact.coordinate.toString())
+            : sqliteDevelopmentArtifact.coordinate.toString()
+    dependencies.add(sqliteClientRuntime.name, sqliteClientDependency)
+}
 def verifySqliteClientRuntime = tasks.register('verifySqliteClientRuntime') {
+    onlyIf('an exact SQLite development artifact is available') { sqliteDevelopmentArtifact != null }
     doLast {
         Set<File> sourceArtifacts = sqliteArtifactRuntime.resolve()
         if (sourceArtifacts.size() != 1) {

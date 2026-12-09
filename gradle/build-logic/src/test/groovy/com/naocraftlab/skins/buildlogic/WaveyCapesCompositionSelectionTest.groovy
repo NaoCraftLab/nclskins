@@ -123,7 +123,7 @@ class WaveyCapesCompositionSelectionTest {
                 'fabric-26.2': 'prepared', 'neoforge-26.2': 'prepared',
                 'fabric-26.3': 'combined', 'neoforge-26.3': 'combined']
         Map catalog = new JsonSlurper().parse(new File(repository, 'gradle/targets.json')) as Map
-        Map<String, String> compileReferences = ['fabric-26.4': 'fabric-26.3']
+        Map<String, String> compileReferences = ['fabric-26.4': 'fabric-26.3', 'neoforge-26.4': 'neoforge-26.3']
         assertEquals(expected.keySet() + compileReferences.keySet(), catalog.targets.collect { it.id } as Set)
         String convention = new File(repository, 'gradle/waveycapes-conventions.gradle').text
         String registration = convention.substring(convention.indexOf('String appearance ='))

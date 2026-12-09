@@ -24,12 +24,16 @@ abstract class PublishPlatformsTask extends DefaultTask {
 
     @Input
     abstract Property<Boolean> getPreflightOnly()
+    @Input
+    abstract Property<Boolean> getStandaloneReadbackOnly()
 
     private transient HttpClient client
 
     PublishPlatformsTask() {
         outputs.upToDateWhen { false }
         preflightOnly.convention(false)
+        standaloneReadbackOnly.convention(project.providers.environmentVariable('NCLSKINS_STANDALONE_READBACK_ONLY')
+                .map { it == 'true' }.orElse(false))
     }
 
     @TaskAction
@@ -59,6 +63,8 @@ abstract class PublishPlatformsTask extends DefaultTask {
         Map plan = classifyPerTarget(targets, remote)
         requireNoConflicts(plan)
         requirePreserved(manifest, plan)
+        boolean beta = betaBackfill(manifest)
+        if (beta && standaloneReadbackOnly.get()) requireConfirmedBeta(plan)
         appendSummary('Publication preflight', plan)
         if (preflightOnly.get()) return
 
@@ -66,6 +72,15 @@ abstract class PublishPlatformsTask extends DefaultTask {
         Map recheck = classifyPerTarget(targets, remote)
         requireNoConflicts(recheck)
         requirePreserved(manifest, recheck)
+        if (beta && standaloneReadbackOnly.get()) requireConfirmedBeta(recheck)
+        if (standaloneBackfill(manifest)) {
+            Map first = plan.curseforge[StandaloneBackfill.TARGET]
+            Map latest = recheck.curseforge[StandaloneBackfill.TARGET]
+            if (first.action == 'upload-source' &&
+                    (!(latest.action in ['upload-source', 'skip']) || first.remoteId != latest.remoteId)) {
+                throw new IllegalStateException('Standalone CurseForge source parent changed after preflight')
+            }
+        }
         List<String> disappeared = []
         ['modrinth', 'curseforge'].each { String platform ->
             targets.each { Map target ->
@@ -79,6 +94,7 @@ abstract class PublishPlatformsTask extends DefaultTask {
             throw new IllegalStateException('Publications disappeared after preflight: ' + disappeared.join(', '))
         }
 
+        Map<String, String> betaIds = [:]
         List<List<String>> results = []
         ['modrinth', 'curseforge'].each { String platform ->
             targets.each { Map target ->
@@ -108,26 +124,46 @@ abstract class PublishPlatformsTask extends DefaultTask {
                     remoteId = uploadModrinth(targetManifest, target, artifact, sources, modrinthToken)
                     result = 'uploaded'
                 } else {
+                    String sourceId
                     if (state.action == 'upload-source') {
                         remoteId = state.remoteId.toString()
-                        uploadCurseForgeSources(
+                        sourceId = uploadCurseForgeSources(
                                 targetManifest, target, sources, remoteId, curseForgeUploadToken)
                         result = 'sources uploaded'
                     } else if (state.action == 'upload') {
                         remoteId = uploadCurseForge(
                                 targetManifest, target, artifact, curseForgeUploadToken)
-                        uploadCurseForgeSources(
+                        sourceId = uploadCurseForgeSources(
                                 targetManifest, target, sources, remoteId, curseForgeUploadToken)
                         result = 'uploaded'
                     } else {
                         throw new IllegalStateException(
                                 "Unsupported CurseForge publication action ${state.action}")
                     }
+                    if (beta) betaIds.sources = sourceId
                 }
+                if (beta) betaIds[platform] = remoteId
                 results.add([target.name.toString(), platform, result, remoteId])
             }
         }
         appendResultSummary(results)
+        if (beta && !betaIds.isEmpty()) {
+            logger.lifecycle('Standalone marketplace upload IDs: ' + betaIds)
+            Map observed = fetchAll(manifest, targets, modrinthToken, curseForgeApiKey)
+            Map confirmed = classifyPerTarget(targets, observed)
+            requireNoConflicts(confirmed)
+            requirePreserved(manifest, confirmed)
+            requireConfirmedBeta(confirmed)
+            String id = StandaloneBackfill.TARGET
+            if (['modrinth', 'curseforge'].any { String platform ->
+                confirmed[platform][id].remoteId != (betaIds[platform] ?: recheck[platform][id].remoteId)
+            } || (betaIds.sources && !observed.curseforge[id].any { Map child ->
+                child.id?.toString() == betaIds.sources && child.parentProjectFileId?.toString() == betaIds.curseforge &&
+                        child.fileName == targets.find { it.id == id }.sourcesAsset.file
+            })) {
+                throw new IllegalStateException('Standalone marketplace readback differs from the accepted IDs')
+            }
+        }
     }
 
     static List<Map> publicationTargets(Map manifest) {
@@ -138,11 +174,38 @@ abstract class PublishPlatformsTask extends DefaultTask {
         targets
     }
 
+    private static boolean standaloneBackfill(Map manifest) {
+        manifest.componentKind != 'plugin-only' && StandaloneBackfill.supports(manifest.version)
+    }
+
+    private static boolean betaBackfill(Map manifest) {
+        manifest.componentKind != 'plugin-only' && manifest.version == StandaloneBackfill.BETA_VERSION
+    }
+
+    private static void requireConfirmedBeta(Map plan) {
+        if (['modrinth', 'curseforge'].any { plan[it][StandaloneBackfill.TARGET]?.action != 'skip' }) {
+            throw new IllegalStateException('Standalone marketplace files are not both confirmed; do not repeat uploads on an uncertain outcome')
+        }
+    }
+
     static void requirePreserved(Map manifest, Map plan) {
         if (manifest.releasePlanDigest != null && ['modrinth', 'curseforge'].any { String platform ->
             plan[platform].values().any { it.action.toString().startsWith('update-metadata') }
         }) {
             throw new IllegalStateException('Remote metadata changed since release planning')
+        }
+        if (standaloneBackfill(manifest)) {
+            Map target = manifest.targets.find { it.id == StandaloneBackfill.TARGET }
+            ['modrinth', 'curseforge'].each { String platform ->
+                Map current = plan[platform][target.id] as Map
+                Map baseline = target.states[platform] as Map
+                boolean missingChild = platform == 'curseforge' && baseline.action == 'upload' &&
+                        current.action == 'upload-source' && current.remoteId?.toString() ==~ /[1-9][0-9]*/
+                if (current != baseline && !missingChild && !(current.action == 'skip' && baseline.action != 'skip' &&
+                        (!baseline.remoteId || current.remoteId == baseline.remoteId))) {
+                    throw new IllegalStateException("Standalone ${platform} action changed since planning")
+                }
+            }
         }
         (manifest.preservedTargetIds ?: []).each { Object id ->
             ['modrinth', 'curseforge'].each { String platform ->
@@ -153,7 +216,8 @@ abstract class PublishPlatformsTask extends DefaultTask {
                 boolean unchangedMissingSource = platform == 'curseforge' &&
                         baseline?.action == 'upload-source' && current?.action == 'upload-source' &&
                         baseline.remoteId == current.remoteId
-                if (current?.action != 'skip' && !unchangedMissingSource) {
+                if ((standaloneBackfill(manifest) && current != baseline) ||
+                        (current?.action != 'skip' && !unchangedMissingSource)) {
                     throw new IllegalStateException("Preserved ${platform} ${id} changed since planning")
                 }
             }
@@ -196,10 +260,10 @@ abstract class PublishPlatformsTask extends DefaultTask {
     }
 
     static Map manifestForTarget(Map manifest, Map target) {
-        if (!(target.platforms instanceof Map)) return manifest
+        if (!(target.platforms instanceof Map) && !(target.releaseNotes instanceof String)) return manifest
         Map notes = new LinkedHashMap(manifest.releaseNotes as Map)
         if (target.releaseNotes instanceof String) notes.text = target.releaseNotes
-        new LinkedHashMap(manifest) + [platforms: target.platforms, releaseNotes: notes]
+        new LinkedHashMap(manifest) + [platforms: target.platforms ?: manifest.platforms, releaseNotes: notes]
     }
 
     Map classifyAll(List<Map> targets, Map<String, List<Map>> remote) {
@@ -240,6 +304,9 @@ abstract class PublishPlatformsTask extends DefaultTask {
         List<Map> files = []
         int index = 0
         int pageSize = 50
+        boolean strict = betaBackfill(manifest)
+        Integer expectedTotal = null
+        Set<String> seenIds = [] as Set
         while (true) {
             Object payload = json(request(
                     'GET', "${base}/v1/mods/${projectId}/files?index=${index}&pageSize=${pageSize}",
@@ -254,12 +321,35 @@ abstract class PublishPlatformsTask extends DefaultTask {
                     ? (pagination.resultCount as Number).intValue() : page.size()
             Integer totalCount = pagination.totalCount instanceof Number
                     ? (pagination.totalCount as Number).intValue() : null
+            if (strict) {
+                if (pagination.index != index || totalCount == null || pagination.totalCount != totalCount || totalCount < 0 ||
+                        totalCount > 10_000 || (expectedTotal != null && expectedTotal != totalCount) ||
+                        pagination.resultCount != page.size() || page.size() != payload.data.size() ||
+                        page.size() > pageSize || index + resultCount > totalCount ||
+                        (resultCount == 0 && index < totalCount) || page.any { Map row ->
+                            !(row.id?.toString() ==~ /[1-9][0-9]*/) || !seenIds.add(row.id.toString())
+                        }) {
+                    throw new IllegalStateException('Incomplete or inconsistent CurseForge publication inventory')
+                }
+                expectedTotal = totalCount
+            }
             index += resultCount
             if (resultCount == 0 || (totalCount != null && index >= totalCount) ||
                     (totalCount == null && page.size() < pageSize)) break
             if (index > 10_000) throw new IllegalStateException('CurseForge pagination exceeded 10000 files')
         }
-        List<Map> parents = files.findAll { it.fileName in (manifest.curseForgeSourceParents ?: []) }
+        Map aliases = [:]
+        Map historicalParents = [:]
+        if (standaloneBackfill(manifest)) {
+            historicalParents = StandaloneBackfill.historicalAssets(manifest.version.toString()).values().collectEntries { [(it.curseforge): it] }
+            (manifest.curseForgeSourceParents ?: []).each { String primary ->
+                [primary, primary.replace('.jar', '-sources.jar')].each { String name ->
+                    aliases[name.replace('+', '-')] = name
+                }
+            }
+        }
+        Closure canonical = { name -> aliases[name] ?: name }
+        List<Map> parents = files.findAll { canonical(it.fileName) in (manifest.curseForgeSourceParents ?: []) }
         parents.each { Map parent ->
             String website = apiBase('CURSEFORGE_WEBSITE_API_BASE', 'https://www.curseforge.com')
             Object additional = json(request('GET', "${website}/api/v1/mods/${projectId}/files/${parent.id}/additional-files",
@@ -267,6 +357,8 @@ abstract class PublishPlatformsTask extends DefaultTask {
             if (!(additional instanceof Map) || !(additional.data instanceof List) || additional.data.size() > 1000) {
                 throw new IllegalStateException('Invalid CurseForge additional-file inventory')
             }
+            Map historical = historicalParents[parent.id.toString()] as Map
+            if (historical && canonical(parent.fileName) != historical.file) throw new IllegalStateException('Historical CurseForge parent changed')
             Set<String> children = [] as Set
             additional.data.each { Object entry ->
                 if (!(entry instanceof Map) || !(entry.id instanceof Number) ||
@@ -275,12 +367,18 @@ abstract class PublishPlatformsTask extends DefaultTask {
                         !children.add(entry.id.toString())) {
                     throw new IllegalStateException('Invalid or duplicate CurseForge child identity')
                 }
-                Object detail = json(request('GET', "${base}/v1/mods/${projectId}/files/${entry.id}",
-                        ['X-API-Key': apiKey], null, null, [200] as Set<Integer>, [apiKey]))
+                if (historical && (entry.id != historical.curseforgeSource || canonical(entry.fileName) != historical.file.replace('.jar','-sources.jar'))) {
+                    throw new IllegalStateException('Historical CurseForge child identity changed')
+                }
+                boolean tolerateHistorical404 = historical && manifest.version == StandaloneBackfill.VERSION
+                HttpResult response = request('GET', "${base}/v1/mods/${projectId}/files/${entry.id}",
+                        ['X-API-Key': apiKey], null, null, (tolerateHistorical404 ? [200,404] : [200]) as Set<Integer>, [apiKey])
+                if (tolerateHistorical404 && response.status == 404) return
+                Object detail = json(response)
                 Map child = detail instanceof Map && detail.data instanceof Map ? detail.data as Map : [:]
                 if (child.id != entry.id || child.modId?.toString() != projectId ||
                         child.parentProjectFileId?.toString() != parent.id.toString() ||
-                        child.fileName != entry.fileName || !(child.hashes instanceof List) || child.hashes.isEmpty()) {
+                        canonical(child.fileName) != canonical(entry.fileName) || !(child.hashes instanceof List) || child.hashes.isEmpty()) {
                     throw new IllegalStateException('CurseForge child detail differs from parent inventory')
                 }
                 List<Map> existing = files.findAll { it.id == child.id }
@@ -290,7 +388,11 @@ abstract class PublishPlatformsTask extends DefaultTask {
                 if (existing.isEmpty()) files.add(child)
             }
         }
-        files
+        if (files.any { Map f ->
+            Map parent = historicalParents[f.parentProjectFileId?.toString()]
+            parent && (f.id != parent.curseforgeSource || canonical(f.fileName) != parent.file.replace('.jar','-sources.jar'))
+        }) throw new IllegalStateException('Historical CurseForge file identity changed')
+        aliases.isEmpty() ? files : files.collect { Map f -> new LinkedHashMap(f) + [fileName: canonical(f.fileName)] }
     }
 
     String uploadModrinth(Map manifest, Map target, File artifact, File sources, String token) {

@@ -26,7 +26,8 @@ final class CatalogTools {
         'loaderProfile', 'integrationProfile', 'buildProfile', 'releaseEligible'
     ] as Set
     static final Set<String> TARGET_KEYS = REQUIRED_TARGET_KEYS + ['compatibility', 'compileOnlyOptionalReferences', 'releaseStage', 'loomVersion'] as Set
-    private static final Set<String> COMPILE_REFERENCE_MODS = ['fancymenu', 'waveycapes'] as Set
+    private static final Set<String> FABRIC_REFERENCE_MODS = ['fancymenu', 'waveycapes'] as Set
+    private static final Set<String> COMPILE_REFERENCE_MODS = FABRIC_REFERENCE_MODS + ['cpm', 'yet_another_config_lib_v3']
     static final Set<String> MOD_KEYS = [
             'id', 'name', 'group', 'license', 'localization', 'descriptions', 'contact', 'links', 'platforms',
             'authors', 'icon', 'iconBlur'
@@ -137,9 +138,18 @@ final class CatalogTools {
                 target.compileOnlyOptionalReferences == [fancymenu: 'fabric-26.3', waveycapes: 'fabric-26.3']
     }
 
-    static List<Map> releaseTargets(Map catalog) {
+    static boolean standaloneReferenceTarget(Map target) {
+        target.id == StandaloneBackfill.TARGET && target.releaseEligible == true &&
+                target.minecraft == [version: '26.4', predicate: '[26.4,)', epoch: '26.4'] &&
+                target.loader?.id == 'neoforge' && target.loader.version == '26.4.0.0-beta' &&
+                !target.containsKey('compatibility') && !target.containsKey('releaseStage') &&
+                target.compileOnlyOptionalReferences instanceof Map && target.compileOnlyOptionalReferences.keySet() == COMPILE_REFERENCE_MODS &&
+                target.compileOnlyOptionalReferences.values().every { it == 'neoforge-26.3' }
+    }
+
+    static List<Map> historicalTargets(Map catalog) {
         (catalog.targets as List<Map>).findAll { Map target ->
-            if (isEarlyReleaseTarget(target)) {
+            if (isEarlyReleaseTarget(target) || standaloneReferenceTarget(target)) {
                 validateOptionalCompileReferences(catalog, target)
                 cpmArtifact(catalog, target, false)
                 return true
@@ -154,7 +164,8 @@ final class CatalogTools {
         Map cpm = catalog.optionalDependencies.cpm
         String id = target.id.toString()
         Map reference = cpm.compileOnlyArtifacts?.get(id) as Map
-        Map exact = cpm.artifacts[id] as Map
+        String compileId = optionalCompileTargetId(catalog, target, 'cpm')
+        Map exact = cpm.artifacts[compileId] as Map
         if (reference != null) {
             if (cpm.artifacts.containsKey(id) || cpm.versions.containsKey(id)) {
                 throw new IllegalArgumentException("${id}: CPM compile-only and runtime pins overlap")
@@ -172,10 +183,29 @@ final class CatalogTools {
             }
             return runtime ? null : reference
         }
-        if (!exact?.versionId || exact.versionId != cpm.versions[id]) {
+        if (!exact?.versionId || exact.versionId != cpm.versions[compileId]) {
             throw new IllegalArgumentException("${id}: missing or inconsistent CPM pin")
         }
-        exact
+        runtime && compileId != id ? null : exact
+    }
+
+    static List<Map> releaseTargets(Map catalog, String version = null) {
+        historicalTargets(catalog).findAll { Map target ->
+            if (!standaloneReferenceTarget(target)) return true
+            if (!StandaloneBackfill.supports(version)) return false
+            Map refs = catalog.optionalDependencies
+            String donor = 'neoforge-26.3'
+            if (refs.cpm.versions[donor] != 'bl0g58z6' || refs.fancymenu.versions[donor] != 'WZJI2jni' ||
+                    refs.waveycapes.artifacts[donor].versionId != 'ypIJFpel' ||
+                    refs.yet_another_config_lib_v3.versions[donor] != '3.9.7+26.3-neoforge') {
+                throw new IllegalArgumentException("${target.id}: standalone publication references changed")
+            }
+            true
+        }
+    }
+
+    static boolean nativeUpdateEndpoint(Map target, String version) {
+        target.releaseEligible == true && (!standaloneReferenceTarget(target) || StandaloneBackfill.supports(version))
     }
 
     static String optionalCompileTargetId(Map catalog, Map target, String dependency) {
@@ -187,20 +217,28 @@ final class CatalogTools {
     private static Map validateOptionalCompileReferences(Map catalog, Map target) {
         if (!target.containsKey('compileOnlyOptionalReferences')) return [:]
         Object raw = target.compileOnlyOptionalReferences
-        if (!(raw instanceof Map) || !raw || !COMPILE_REFERENCE_MODS.containsAll(raw.keySet())
-                || target.id != 'fabric-26.4' || (target.releaseEligible != false && !isEarlyReleaseTarget(target)) || target.loader?.id != 'fabric'
-                || minecraftExperimentalRuntimeVersion(target.minecraft?.version?.toString() ?: '',
-                        target.minecraft?.compileVersion?.toString() ?: '') == null) {
-            throw new IllegalArgumentException("${target.id}: optional compile references require an experimental Fabric target and recognized mods")
+        boolean fabric = target.id == 'fabric-26.4' && target.loader?.id == 'fabric' &&
+                (target.releaseEligible == false || isEarlyReleaseTarget(target)) &&
+                minecraftExperimentalRuntimeVersion(target.minecraft?.version?.toString() ?: '',
+                        target.minecraft?.compileVersion?.toString() ?: '') != null
+        boolean neoForge = target.id == 'neoforge-26.4' && target.loader?.id == 'neoforge' &&
+                (target.releaseEligible == false || standaloneReferenceTarget(target)) && minecraftCompileVersion(target) == '26.4'
+        if (!(raw instanceof Map) || !raw || !(fabric || neoForge) ||
+                !(fabric ? FABRIC_REFERENCE_MODS : COMPILE_REFERENCE_MODS).containsAll(raw.keySet())) {
+            throw new IllegalArgumentException("${target.id}: optional compile references require an admitted target and recognized mods")
         }
         Map optional = catalog.optionalDependencies as Map
+        if (standaloneReferenceTarget(target) && (optional.cpm?.artifacts?.containsKey(target.id) ||
+                optional.yet_another_config_lib_v3?.runtimeTargets?.contains(target.id))) {
+            throw new IllegalArgumentException("${target.id}: standalone compile references cannot have runtime inputs")
+        }
         raw.each { String dependency, Object donorId ->
-            if (!(donorId instanceof String) || donorId != 'fabric-26.3') {
+            if (!(donorId instanceof String) || donorId != "${target.loader.id}-26.3") {
                 throw new IllegalArgumentException("${target.id}: invalid ${dependency} compile reference donor")
             }
             Map donor = selectTarget(catalog, donorId.toString())
-            Map pins = dependency == 'fancymenu' ? optional.fancymenu?.versions as Map
-                    : optional.waveycapes?.artifacts as Map
+            Map pins = dependency == 'waveycapes' ? optional.waveycapes?.artifacts as Map
+                    : optional[dependency]?.versions as Map
             if (donor.loader?.id != target.loader.id || donor.releaseEligible != true
                     || donor.containsKey('compileOnlyOptionalReferences') || !pins?.get(donorId)
                     || pins.containsKey(target.id)) {

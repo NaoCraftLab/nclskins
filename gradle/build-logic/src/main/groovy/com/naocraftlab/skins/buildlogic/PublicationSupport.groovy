@@ -62,9 +62,15 @@ final class PublicationSupport {
             }
             File file = new File(bundleDirectory, "assets/${fileName}")
             requireAsset(file, asset)
+            if (StandaloneBackfill.supports(manifest.version) && manifest.mode == 'backfill' && asset.target == StandaloneBackfill.TARGET) {
+                StandaloneBackfill.requireCandidate(file)
+            }
             assets[fileName] = asset
         }
         boolean publishServer = manifest.serverPlugin.publish == true
+        if (StandaloneBackfill.supports(manifest.version) && manifest.componentKind != 'plugin-only' && !manifest.releasePlanDigest) {
+            throw new IllegalStateException('Standalone backfill requires a pinned plan')
+        }
         int targetCount = (manifest.targets as List).size()
         int expectedAssets = targetCount * 2 + (publishServer ? 2 : 0)
         if (assets.size() != expectedAssets ||
@@ -116,7 +122,8 @@ final class PublicationSupport {
         if (manifest.releasePlanDigest != null) {
             Map plan = ReleasePlan.load(new File(bundleDirectory, 'release-plan.json'))
             if (plan.digest != manifest.releasePlanDigest || plan.sourceCommit != manifest.sourceCommit ||
-                    plan.tagCommit != manifest.tagCommit || plan.version != manifest.version || plan.mode != manifest.mode ||
+                    plan.tagCommit != manifest.tagCommit || plan.tagObject != manifest.tagObject ||
+                    plan.version != manifest.version || plan.mode != manifest.mode ||
                     plan.sourceBranch != manifest.sourceBranch ||
                     plan.requestedVersion != manifest.requestedVersion || plan.componentKind != manifest.componentKind ||
                     plan.components.collect { it.id }.toSet() !=
@@ -125,6 +132,10 @@ final class PublicationSupport {
                     manifest.existingRelease != plan.existingRelease || manifest.preservedGithub != plan.preservedGithub ||
                     manifest.pluginReplacement != plan.pluginReplacement) {
                 throw new IllegalStateException('Bundle differs from pinned release plan')
+            }
+            if (plan.tagObject != null && (manifest.serverPlugin.publish != false ||
+                    manifest.serverPlugin.activeVersion != plan.serverState.activeVersion)) {
+                throw new IllegalStateException('Standalone bundle changed the server plugin state')
             }
             plan.components.findAll { !it.build }.each { Map component ->
                 if (assets[component.asset.file] != component.asset || assets[component.sourcesAsset.file] != component.sourcesAsset) {
@@ -370,7 +381,11 @@ final class PublicationSupport {
         if (normalizedVersion(platform, remote) != desired.versionNumber) {
             mismatches.add('version number differs')
         }
-        if (normalizedGames(platform, remote) != (platformGameVersions(platform, desired) as Set<String>)) {
+        Set expectedGames = desired.historicalFabricListing == true && desired.id == 'fabric-26.4' &&
+                StandaloneBackfill.supports(desired.versionNumber) ?
+                (platform == 'curseforge' ? ['26.4-snapshot', '26.4'] : ['26.4-pre-3', '26.4-rc-1', '26.4-rc-2', '26.4']) as Set :
+                platformGameVersions(platform, desired) as Set
+        if (normalizedGames(platform, remote) != expectedGames) {
             mismatches.add('game versions differ')
         }
         if (normalizedLoaders(platform, remote) != expectedRemoteLoaders(platform, desired)) {

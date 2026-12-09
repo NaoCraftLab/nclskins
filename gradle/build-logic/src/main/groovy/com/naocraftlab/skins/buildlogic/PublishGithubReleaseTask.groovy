@@ -41,20 +41,15 @@ abstract class PublishGithubReleaseTask extends DefaultTask {
         String token = requireEnvironment('GITHUB_TOKEN')
         String repository = requireRepository()
         String api = apiBase()
-        Map tagReference = json(request(
-                'GET', "${api}/repos/${repository}/git/ref/tags/${encodePath(manifest.version.toString())}",
-                headers(token), null, null, [200] as Set<Integer>, token)) as Map
-        String remoteTagCommit = resolveTagCommit(tagReference) { String tagObject ->
-            json(request(
-                    'GET', "${api}/repos/${repository}/git/tags/${tagObject}",
-                    headers(token), null, null, [200] as Set<Integer>, token)) as Map
-        }
+        Map tag = readTag(api, repository, manifest.version.toString(), token)
+        String remoteTagCommit = tag.commit
         if (remoteTagCommit != manifest.tagCommit) {
             throw new IllegalStateException(
                     "Remote tag commit ${remoteTagCommit} differs from verified release tag " +
                             manifest.tagCommit)
         }
-        if (manifest.componentKind == 'plugin-only') {
+        boolean standalone = manifest.componentKind != 'plugin-only' && StandaloneBackfill.supports(manifest.version)
+        if (manifest.componentKind == 'plugin-only' || standalone) {
             ReleasePlan.requireSourceBranch(manifest.sourceBranch?.toString(), manifest.version.toString())
             Map sourceReference = json(request('GET',
                     "${api}/repos/${repository}/git/ref/heads/${encodePath(manifest.sourceBranch.toString())}",
@@ -65,6 +60,7 @@ abstract class PublishGithubReleaseTask extends DefaultTask {
                 throw new IllegalStateException('Remote source branch reference is malformed')
             }
             if (tip != manifest.sourceCommit) {
+                if (standalone) throw new IllegalStateException('Standalone source branch changed since planning')
                 Map comparison = json(request('GET',
                         "${api}/repos/${repository}/compare/${manifest.sourceCommit}...${tip}",
                         headers(token), null, null, [200] as Set<Integer>, token)) as Map
@@ -75,6 +71,9 @@ abstract class PublishGithubReleaseTask extends DefaultTask {
             }
         }
         Map release = findRelease(api, repository, manifest.version.toString(), token)
+        if (standalone) {
+            requireStandaloneIdentity(manifest, release, tag, repository)
+        }
         if (manifest.mode in ['moved-tag', 'backfill', 'reconcile-tag'] && release == null) {
             throw new IllegalStateException(
                     'moved-tag/backfill/reconcile-tag requires an existing GitHub Release')
@@ -153,6 +152,8 @@ abstract class PublishGithubReleaseTask extends DefaultTask {
 
         Map finalRelease = findRelease(api, repository, manifest.version.toString(), token)
         if (finalRelease == null) throw new IllegalStateException('GitHub Release disappeared after publication')
+        if (standalone) requireStandaloneIdentity(manifest, finalRelease,
+                readTag(api, repository, manifest.version.toString(), token), repository)
         requireHistoricalRelease(manifest, finalRelease)
         Map finalPlan = GithubReleaseSupport.plan(
                 manifest, finalRelease.assets as List<Map>,
@@ -169,6 +170,23 @@ abstract class PublishGithubReleaseTask extends DefaultTask {
         if (manifest.componentKind == 'plugin-only' &&
                 (release?.id != manifest.existingRelease.id || release?.body != manifest.existingRelease.body)) {
             throw new IllegalStateException('Historical GitHub Release changed since planning')
+        }
+    }
+
+    private Map readTag(String api, String repository, String version, String token) {
+        Map reference = json(request('GET', "${api}/repos/${repository}/git/ref/tags/${encodePath(version)}",
+                headers(token), null, null, [200] as Set<Integer>, token)) as Map
+        String commit = resolveTagCommit(reference) { String object ->
+            json(request('GET', "${api}/repos/${repository}/git/tags/${object}",
+                    headers(token), null, null, [200] as Set<Integer>, token)) as Map
+        }
+        [object: reference.object.sha, commit: commit]
+    }
+
+    private static void requireStandaloneIdentity(Map manifest, Map release, Map tag, String repository) {
+        StandaloneBackfill.requireIdentity(release, tag.object as String, tag.commit as String, manifest.version.toString())
+        if (repository != 'NaoCraftLab/nclskins' || release.draft != false || tag.object != manifest.tagObject) {
+            throw new IllegalStateException('Standalone historical release or tag changed')
         }
     }
 

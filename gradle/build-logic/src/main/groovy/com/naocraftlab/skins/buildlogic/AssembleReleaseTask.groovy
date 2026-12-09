@@ -255,7 +255,8 @@ abstract class AssembleReleaseTask extends DefaultTask {
     }
 
     static Map publicationTarget(Map catalog, Map target, Map release, Map asset, Map sourcesAsset) {
-        if (target.releaseEligible != true) {
+        boolean standalone = CatalogTools.standaloneReferenceTarget(target)
+        if (!CatalogTools.releaseTargets(catalog, release.version.toString()).contains(target)) {
             throw new IllegalArgumentException(
                     "${target.id}: non-release-eligible target cannot enter publication metadata")
         }
@@ -265,6 +266,7 @@ abstract class AssembleReleaseTask extends DefaultTask {
         List<Map> curseForgeDependencies = []
         (catalog.publicationDependencies as Map).values().findAll { Map dependency ->
             dependency.loaders.contains(loader) &&
+                    !(standalone && target.compileOnlyOptionalReferences.containsKey(dependency.modId)) &&
                     (dependency.modId != 'cpm' || CatalogTools.cpmArtifact(catalog, target, true) != null)
         }.each { Map dependency ->
             modrinthDependencies.add([
@@ -291,6 +293,7 @@ abstract class AssembleReleaseTask extends DefaultTask {
                 asset        : asset,
                 sourcesAsset : sourcesAsset
         ]
+        if (standalone) publication.releaseNotes = StandaloneBackfill.DISCLOSURE
         if (CatalogTools.isEarlyReleaseTarget(target)) {
             publication.releaseStage = target.releaseStage
             publication.runtimeVersion = target.minecraft.runtimeVersion

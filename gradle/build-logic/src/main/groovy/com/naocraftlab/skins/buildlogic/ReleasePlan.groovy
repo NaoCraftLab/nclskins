@@ -35,12 +35,14 @@ final class ReleasePlan {
                     (plan.mode != 'local' && (plan.mode != 'backfill' || plan.existingRelease?.id == null))))) {
             throw new IllegalStateException('Invalid release plan component selection')
         }
+        StandaloneBackfill.requirePlan(plan)
         plan.digest = digest
         if (plan.componentKind == 'plugin-only' && plan.mode != 'local') requireSourceBranch(plan.sourceBranch?.toString(), plan.version.toString())
         plan
     }
 
     static Map seal(Map plan) {
+        StandaloneBackfill.requirePlan(plan)
         new LinkedHashMap(plan) + [digest: CatalogTools.sha256(CatalogTools.json(plan).getBytes('UTF-8'))]
     }
 

@@ -39,6 +39,10 @@ final class ReleaseProcess {
             if (!resume && branchSha(branch) != head) throw new IllegalStateException('Tagged source differs from remote branch snapshot')
             if (resume) ReleaseSelection.git(repository, ['merge-base', '--is-ancestor', head, branchSha(branch)])
         }
+        if (StandaloneBackfill.supports(version) && requested == version &&
+                (event != 'workflow_dispatch' || branch != StandaloneBackfill.branch(version))) {
+            throw new IllegalStateException('Standalone backfill requires dispatch from its pinned release branch')
+        }
         [source: head, catalog: main, branch: branch, lane: branchSha(branch)]
     }
 

@@ -6,7 +6,7 @@ final class UpdateCatalogSite {
                     '^(?:0|[1-9][0-9]*)(?:\\.(?:0|[1-9][0-9]*)){1,2}$')
 
     static Map catalog(Map catalog, List<Map> inventory) {
-        List<Map> eligibleTargets = CatalogTools.releaseTargets(catalog)
+        List<Map> eligibleTargets = CatalogTools.historicalTargets(catalog)
                 .sort { Map left, Map right -> left.id.toString() <=> right.id.toString() }
         Set<String> eligibleIds = eligibleTargets.collect { it.id.toString() }.toSet()
         List<Map> associatedReleases = inventory.findAll { Map release ->
@@ -143,7 +143,7 @@ final class UpdateCatalogSite {
         files['.nojekyll'] = ''
         Map common = UpdateCatalogSite.catalog(catalog, inventory)
         files['updates/v1/catalog.json'] = CatalogTools.json(common)
-        CatalogTools.releaseTargets(catalog).findAll { Map target ->
+        CatalogTools.historicalTargets(catalog).findAll { Map target ->
             ['forge', 'neoforge'].contains((target.loader as Map).id.toString()) &&
                     (common.targets as Map).containsKey(target.id.toString())
         }.sort { Map left, Map right -> left.id.toString() <=> right.id.toString() }

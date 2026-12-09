@@ -1145,6 +1145,81 @@ final class PublicationLogicTest {
     }
 
     @Test
+    void standaloneResumeAttachesOnlyMissingSourcesToExactNewParent() {
+        release.putAll([version: '1.3.2', channel: 'release'])
+        checkStandaloneResume(1)
+    }
+
+    @Test
+    void betaStandaloneResumeAttachesOnlyMissingSourcesToExactNewParent() {
+        release.putAll([version: '1.4.0-beta.4', channel: 'beta'])
+        checkStandaloneResume(2)
+    }
+
+    @Test
+    void betaBackfillDoesNotReportSuccessBeforeBothMarketplacePairsAreVisible() {
+        release.putAll([version: '1.4.0-beta.4', channel: 'beta'])
+        Map target = desired('neoforge-26.4')
+        target.states = ReleasePlan.classify(target, [modrinth: [], curseforge: []], false).states
+        Map manifest = [version: release.version, targets: [target], preservedTargetIds: [], releasePlanDigest: 'fixture',
+                        releaseNotes: [text: 'Changes'], platforms: catalog.mod.platforms]
+        RecordingPublishTask task = ProjectBuilder.builder().build().tasks.create('verifyBetaMarketplaceReadback', RecordingPublishTask)
+        assertThrows(IllegalStateException) { task.publishManifest(manifest, repository, 'fixture', 'fixture', 'fixture') }
+        assertEquals(['modrinth', 'curseforge', 'curseforge-sources'], task.uploads)
+        task.standaloneReadbackOnly.set(true)
+        assertThrows(IllegalStateException) { task.publishManifest(manifest, repository, 'fixture', 'fixture', 'fixture') }
+        assertEquals(['modrinth', 'curseforge', 'curseforge-sources'], task.uploads)
+        task.modrinth = [exactModrinth(target) + [id: 'modrinth-upload']]
+        task.curseForge = [exactCurseForge(target), exactCurseForgeSources(target)]
+        task.publishManifest(manifest, repository, 'fixture', 'fixture', 'fixture')
+        assertEquals(['modrinth', 'curseforge', 'curseforge-sources'], task.uploads)
+
+        task.standaloneReadbackOnly.set(false)
+        [99, 43].each { int childId ->
+            task.modrinth = []
+            task.curseForge = []
+            task.onSourceUpload = { String parentId ->
+                task.modrinth = [exactModrinth(target) + [id: 'modrinth-upload']]
+                task.curseForge = [exactCurseForge(target), exactCurseForgeSources(target, parentId.toInteger()) + [id: childId]]
+            }
+            if (childId == 43) task.publishManifest(manifest, repository, 'fixture', 'fixture', 'fixture')
+            else assertThrows(IllegalStateException) { task.publishManifest(manifest, repository, 'fixture', 'fixture', 'fixture') }
+        }
+    }
+
+    private void checkStandaloneResume(int releaseType) {
+        Map port = desired('neoforge-26.4'), sibling = desired('neoforge-26.3')
+        Map parent = exactCurseForge(port) + [id: 72, releaseType: releaseType]
+        List siblingCf = [exactCurseForge(sibling) + [releaseType: releaseType], exactCurseForgeSources(sibling)]
+        List existingMr = [exactModrinth(port), exactModrinth(sibling) + [id: 'old']]
+        port.states = ReleasePlan.classify(port, [modrinth: [], curseforge: []], false).states
+        sibling.states = ReleasePlan.classify(sibling, [modrinth: existingMr, curseforge: siblingCf], true, true).states
+        Map manifest = [version: release.version, targets: [sibling, port], preservedTargetIds: [sibling.id],
+                        releasePlanDigest: 'fixture', releaseNotes: [text: 'Changes'], platforms: catalog.mod.platforms]
+        RecordingPublishTask task = ProjectBuilder.builder().build().tasks.create('resumeStandalone', RecordingPublishTask)
+        task.modrinth = existingMr
+        task.curseForge = siblingCf + [parent + [hashes: [[algo: 1, value: 'wrong']]]]
+        assertThrows(IllegalStateException) { task.publishManifest(manifest, repository, 'fixture', 'fixture', 'fixture') }
+        assertTrue(task.uploads.empty)
+        task.curseForge = siblingCf + [parent]
+        task.nextCurseForge = siblingCf + [parent + [id: 73]]
+        assertThrows(IllegalStateException) { task.publishManifest(manifest, repository, 'fixture', 'fixture', 'fixture') }
+        assertTrue(task.uploads.empty)
+        task.curseForge = siblingCf + [parent]
+        if (releaseType == 2) {
+            task.onSourceUpload = { String parentId ->
+                task.curseForge += exactCurseForgeSources(port, parentId.toInteger()) + [id: 43]
+            }
+        }
+        task.publishManifest(manifest, repository, 'fixture', 'fixture', 'fixture')
+        assertEquals(['curseforge-sources'], task.uploads)
+        assertEquals([[port.id, port.sourcesAsset.file, '72']], task.sourceAttachments)
+        if (releaseType == 1) task.curseForge += exactCurseForgeSources(port, 72)
+        task.publishManifest(manifest, repository, 'fixture', 'fixture', 'fixture')
+        assertEquals(['curseforge-sources'], task.uploads)
+    }
+
+    @Test
     void alreadyReleasedParentPreservesItsKnownMissingSourceWithoutRepairWrites() {
         RecordingPublishTask task = ProjectBuilder.builder().build().tasks.create('preservedIncomplete', RecordingPublishTask)
         Map target = desired('fabric-1.20.1')
@@ -1206,6 +1281,34 @@ final class PublicationLogicTest {
             assertEquals(['m1'], task.fetchModrinth(manifest, 'mod-token')*.id)
             assertEquals([1, 2, 3], task.fetchCurseForge(manifest, 'curse-key')*.id)
             assertEquals(['mod-token', 'curse-key', 'curse-key'], authentication)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    void betaBackfillRejectsTruncatedOrInconsistentCurseForgePages() {
+        HttpServer server = HttpServer.create(new InetSocketAddress('127.0.0.1', 0), 0)
+        def finalPage = new java.util.concurrent.atomic.AtomicReference<Map>()
+        server.createContext('/v1/mods/1637371/files') { exchange ->
+            int index = ((exchange.requestURI.query =~ /(?:^|&)index=([0-9]+)/)[0][1]) as int
+            Map page = index == 0 ? [data: [[id: 1], [id: 2]], pagination: [index: 0, resultCount: 2, totalCount: 3]] : finalPage.get()
+            respond(exchange, JsonOutput.toJson(page))
+        }
+        server.start()
+        try {
+            LocalApiPublishTask task = ProjectBuilder.builder().build().tasks.create('strictBetaPagination', LocalApiPublishTask)
+            task.base = "http://127.0.0.1:${server.address.port}"
+            Map manifest = [version: '1.4.0-beta.4', platforms: catalog.mod.platforms]
+            Map page = [data: [[id: 3]], pagination: [index: 2, resultCount: 1, totalCount: 3]]
+            finalPage.set(page)
+            assertEquals([1, 2, 3], task.fetchCurseForge(manifest, 'fixture')*.id)
+            [page + [data: []], page + [data: [[id: 2]]], page + [pagination: page.pagination + [totalCount: 4]],
+             page + [pagination: page.pagination + [index: 1]],
+             page + [data: [], pagination: page.pagination + [resultCount: 0]]].each { Map bad ->
+                finalPage.set(bad)
+                assertThrows(IllegalStateException) { task.fetchCurseForge(manifest, 'fixture') }
+            }
         } finally {
             server.stop(0)
         }
@@ -1462,14 +1565,24 @@ final class PublicationLogicTest {
     abstract static class RecordingPublishTask extends PublishPlatformsTask {
         List<Map> modrinth = []
         List<Map> curseForge = []
+        List<Map> nextCurseForge
         List<String> uploads = []
+        List<List<String>> sourceAttachments = []
+        Closure onSourceUpload
         boolean failCurseForge
 
         @Override
         List<Map> fetchModrinth(Map manifest, String token) { modrinth }
 
         @Override
-        List<Map> fetchCurseForge(Map manifest, String token) { curseForge }
+        List<Map> fetchCurseForge(Map manifest, String token) {
+            List<Map> current = curseForge
+            if (nextCurseForge != null) {
+                curseForge = nextCurseForge
+                nextCurseForge = null
+            }
+            current
+        }
 
         @Override
         String uploadModrinth(Map manifest, Map target, File artifact, File sources, String token) {
@@ -1488,6 +1601,8 @@ final class PublicationLogicTest {
         String uploadCurseForgeSources(
                 Map manifest, Map target, File sources, String parentFileId, String token) {
             uploads.add('curseforge-sources')
+            sourceAttachments.add([target.id.toString(), sources.name, parentFileId])
+            onSourceUpload?.call(parentFileId)
             '43'
         }
 

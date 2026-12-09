@@ -573,6 +573,15 @@ tasks.register('planRelease', PlanReleaseTask) {
     outputDirectory.set(layout.buildDirectory.dir('release-plan'))
 }
 
+gradle.taskGraph.whenReady { graph ->
+    if (!graph.hasTask(':exportReleaseComponent')) return
+    Map plan = ReleasePlan.load(file(providers.gradleProperty('releasePlan').getOrElse('build/release-plan/release-plan.json')))
+    ReleasePlan.requireCheckout(rootDir, plan)
+    if (!plan.components.any { it.id == requestedTargetId && it.build == true }) {
+        throw new GradleException('Component is not selected for build in the release plan')
+    }
+}
+
 tasks.register('exportReleaseComponent', ExportReleaseComponentTask) {
     group = 'release'
     repositoryDirectory.set(layout.projectDirectory)

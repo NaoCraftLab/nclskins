@@ -129,7 +129,7 @@ final class CpmNativeMeasurementRegistrationTest {
         String selection = conventions.substring(conventions.indexOf('def rootBundleIds ='), conventions.indexOf('nclskinsNativeModelTests.configure('))
         String registration = conventions.readLines().find { it.startsWith('def cpmRuntimeAvailable =') } + '\n' + conventions.substring(conventions.indexOf('def nativeMeasurementTask ='), conventions.indexOf('def isolationTask ='))
         def targets = CatalogTools.loadCatalog(repository).targets.findAll { it.minecraft.version in ['26.1', '26.2', '26.3', '26.4'] }
-        assertEquals(7, targets.size())
+        assertEquals(8, targets.size())
         targets.each { target ->
             String family = target.loader.id
             String version = target.minecraft.version
