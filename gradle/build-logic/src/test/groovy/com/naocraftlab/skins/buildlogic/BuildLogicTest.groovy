@@ -179,7 +179,7 @@ public final class TmpProbe {
                 catalog.serverPlugin.platforms.modrinth.projectId)
         assertNotEquals(catalog.mod.platforms.curseforge.projectId,
                 catalog.serverPlugin.platforms.curseforge.projectId)
-        assertEquals(23, catalog.serverPluginRuntimes.size())
+        assertEquals(25, catalog.serverPluginRuntimes.size())
         assertEquals([
                 id: 'paper-26.3', platform: 'paper', version: '26.3',
                 build: '5', channel: 'ALPHA',
@@ -204,8 +204,8 @@ public final class TmpProbe {
         assertEquals(
                 'https://github.com/lucko/BungeeGuard/releases/download/v1.4.0/BungeeGuard.jar',
                 catalog.serverPluginRuntimes.find { it.id == 'bungeeguard-1.4.0' }.url)
-        assertEquals(35, catalog.serverPluginTopologies.size())
-        assertEquals(65, catalog.serverPluginTopologies.collectMany {
+        assertEquals(37, catalog.serverPluginTopologies.size())
+        assertEquals(69, catalog.serverPluginTopologies.collectMany {
             (it.ports as Map).values()
         }.toSet().size())
         assertTrue(catalog.serverPlugin.developmentCompatibility.isEmpty())
@@ -303,6 +303,16 @@ public final class TmpProbe {
         assertTrue(ServerPluginAbiVerifier.verify(repository.toPath(), catalog, changed).any {
             it.contains('no catalogued identity for version 26.3.1')
         })
+    }
+
+    @Test
+    void serverPluginAbiDoesNotTreatAnOlderFamilyAsSupportedOnPaper264() {
+        Map changed = CatalogTools.materialize(catalog) as Map
+        changed.serverPlugin.compatibility['26.4'].add('purpur')
+        changed.serverPluginRuntimes.add([platform: 'purpur', version: '26.4'])
+
+        assertEquals(['purpur-26.4: expected one exact ABI binding, got []'],
+                ServerPluginAbiVerifier.verify(repository.toPath(), changed, serverPluginAbi)*.toString())
     }
 
     @Test
@@ -1708,10 +1718,12 @@ public final class TmpProbe {
                 IdeaRunConfigurations.RUN_KINDS.size() +
                 catalog.serverPluginTopologies.size(), taskNames.size())
         List<String> configurationNames = IdeaRunConfigurations.orderedConfigurationNames(catalog)
-        assertEquals(89, configurationNames.size())
-        assertEquals(89, configurationNames.toSet().size())
+        assertEquals(91, configurationNames.size())
+        assertEquals(91, configurationNames.toSet().size())
+        assertFalse(configurationNames.contains('26.4:bungeecord:paper:runProxy'))
         assertTrue(configurationNames.containsAll([
                 '26.3:paper:runServer', '26.3:folia:runServer',
+                '26.4:paper:runServer', '26.4:velocity:paper:runProxy',
                 '26.4:fabric:runClient', '26.4:fabric:runClientLicensed', '26.4:fabric:runServer',
                 '26.4:neoforge:runClient', '26.4:neoforge:runClientLicensed', '26.4:neoforge:runServer'
         ]))
@@ -1923,6 +1935,10 @@ public final class TmpProbe {
             assertEquals(TargetRuntime.wrapper(repository, catalog, target).absolutePath, licensed.first())
             List<String> server = TargetRunTask.command(repository, catalog, target, 'Server', true)
             assertTrue(server.contains('runServer'))
+            [client, licensed, server].each { List<String> command ->
+                assertEquals(target.id == 'fabric-26.4' ? ['-PnclskinsRunMinecraftVersion=26.4'] : [],
+                        command.findAll { it.startsWith('-PnclskinsRunMinecraftVersion=') })
+            }
             int port = target.development.serverPort as int
             if (target.loader.id == 'neoforge') assertTrue(server.contains("-PnclskinsServerPort=${port}".toString()))
             else assertTrue(server.contains("--args=--port ${port}".toString()))

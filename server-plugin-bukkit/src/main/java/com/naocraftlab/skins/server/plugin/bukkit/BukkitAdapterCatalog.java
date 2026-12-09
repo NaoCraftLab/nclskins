@@ -34,6 +34,8 @@ final class BukkitAdapterCatalog {
         registerPaperFamily(registrations, "26.1.2", PaperAuthlib7NativeAdapter::new);
         registerPaperFamily(registrations, "26.2", PaperAuthlib9NativeAdapter::new);
         registerPaperFamily(registrations, "26.3", PaperAuthlib10NativeAdapter::new);
+        register(registrations, "26.4", ServerRuntimeIdentity.Family.PAPER,
+                PaperAuthlib10NativeAdapter::new);
         return new ExactAdapterSelector<>(registrations);
     }
 

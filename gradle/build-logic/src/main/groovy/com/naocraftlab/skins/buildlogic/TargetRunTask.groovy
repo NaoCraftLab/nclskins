@@ -77,8 +77,11 @@ abstract class TargetRunTask extends DefaultTask {
         String workspace = IdeaRunConfigurations.buildLogicWorkspace(
                 target, target.minecraft.version.toString(), kind)
         List<String> command = [wrapper.absolutePath, '-p', targetDirectory.absolutePath,
-                                '--no-daemon', "-PnclskinsBuildLogicWorkspace=${workspace}".toString(),
-                                nativeTask]
+                                '--no-daemon', "-PnclskinsBuildLogicWorkspace=${workspace}".toString()]
+        if (target.development.runMinecraftVersion != null) {
+            command.add("-PnclskinsRunMinecraftVersion=${target.development.runMinecraftVersion}".toString())
+        }
+        command.add(nativeTask)
         if (developmentLogging) command.add('-PnclskinsDevLogging=true')
         if (kind == 'Server') {
             int port = target.development.serverPort as int

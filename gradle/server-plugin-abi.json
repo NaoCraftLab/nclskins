@@ -124,8 +124,10 @@
       "id": "paper-authlib10",
       "adapterSource": "server-plugin-adapters/paper-authlib10/src/main/java/com/naocraftlab/skins/server/plugin/adapter/paper/authlib10/PaperAuthlib10NativeAdapter.java",
       "versions": [
-        "26.3"
+        "26.3",
+        "26.4"
       ],
+      "familiesByVersion": {"26.4": ["paper"]},
       "families": [
         "paper",
         "purpur",

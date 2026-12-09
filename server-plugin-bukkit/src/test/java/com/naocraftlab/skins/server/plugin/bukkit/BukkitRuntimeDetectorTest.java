@@ -87,12 +87,16 @@ final class BukkitRuntimeDetectorTest {
     }
 
     @Test
-    void selectsExactAuthlib10AdapterOnlyForPaper263() {
+    void selectsExactSessionServiceAdapterOnlyForSupportedPaperVersions() {
         ExactAdapterSelector<BukkitNativeAdapter> selector = BukkitAdapterCatalog.selector();
 
         assertTrue(selector.select(paper("26.3")).supported());
         assertEquals("paper-authlib10", selector.select(paper("26.3")).load().id());
+        assertEquals("paper-authlib10", selector.select(paper("26.4")).load().id());
         assertFalse(selector.select(paper("26.3.1")).supported());
+        assertFalse(selector.select(paper("26.4.1")).supported());
+        assertFalse(selector.select(binding("26.4", ServerRuntimeIdentity.Family.FOLIA,
+                "paper-authlib10").identity()).supported());
     }
 
     @Test

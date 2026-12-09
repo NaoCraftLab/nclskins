@@ -38,7 +38,7 @@ final class ServerPluginAbiVerifier {
                 expectedIdentities.add("${family}-${version}".toString())
                 List<Map> matches = bindings.findAll { Map binding ->
                     (binding.versions as List).contains(version)
-                            && (binding.families as List).contains(family)
+                            && familiesFor(binding, version).contains(family)
                 }
                 if (matches.size() != 1) {
                     errors.add("${family}-${version}: expected one exact ABI binding, got ${matches*.id}")
@@ -48,7 +48,7 @@ final class ServerPluginAbiVerifier {
         }
         bindings.each { Map binding ->
             (binding.versions as List).each { Object version ->
-                if (!(binding.families as List).any { Object family ->
+                if (!familiesFor(binding, version).any { Object family ->
                     expectedIdentities.contains("${family}-${version}".toString())
                 }) {
                     errors.add("${binding.id}: no catalogued identity for version ${version}")
@@ -56,7 +56,8 @@ final class ServerPluginAbiVerifier {
             }
             (binding.families as List).each { Object family ->
                 if (!(binding.versions as List).any { Object version ->
-                    expectedIdentities.contains("${family}-${version}".toString())
+                    familiesFor(binding, version).contains(family) &&
+                            expectedIdentities.contains("${family}-${version}".toString())
                 }) {
                     errors.add("${binding.id}: no catalogued identity for family ${family}")
                 }
@@ -65,15 +66,28 @@ final class ServerPluginAbiVerifier {
         errors
     }
 
+    private static List familiesFor(Map binding, Object version) {
+        Object override = binding.familiesByVersion instanceof Map ? binding.familiesByVersion[version] : null
+        override instanceof List ? override as List : binding.families as List
+    }
+
     private static void verifyBinding(Path root, Map binding, List<String> errors) {
         String id = binding.id?.toString()
-        if ((binding.keySet() as Set) != BINDING_KEYS) {
-            errors.add("${id}: ABI binding must contain exactly ${BINDING_KEYS.sort()}")
+        if ((binding.keySet() as Set) - 'familiesByVersion' != BINDING_KEYS) {
+            errors.add("${id}: ABI binding must contain ${BINDING_KEYS.sort()} and optional familiesByVersion")
             return
         }
         if (!(binding.versions instanceof List) || binding.versions.isEmpty()
                 || !(binding.families instanceof List) || binding.families.isEmpty()) {
             errors.add("${id}: versions and families must be non-empty lists")
+        } else if (binding.containsKey('familiesByVersion') &&
+                (!(binding.familiesByVersion instanceof Map) || binding.familiesByVersion.isEmpty() ||
+                        binding.familiesByVersion.any { version, families ->
+                            !binding.versions.contains(version) || !(families instanceof List) || !families ||
+                                    families.size() != families.toSet().size() ||
+                                    !binding.families.containsAll(families)
+                        })) {
+            errors.add("${id}: familiesByVersion must restrict declared versions to non-empty family subsets")
         }
         if (!(binding.exactMembers instanceof List) || binding.exactMembers.size() < 3
                 || binding.exactMembers.toSet().size() != binding.exactMembers.size()) {

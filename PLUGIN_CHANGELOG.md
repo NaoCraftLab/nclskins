@@ -1,3 +1,9 @@
+## 1.2.0.3
+
+### Added
+
+- Support for Minecraft 26.4 on Paper and Velocity
+
 ## 1.2.0.2
 
 ### Added

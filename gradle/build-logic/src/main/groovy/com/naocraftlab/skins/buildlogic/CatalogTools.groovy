@@ -1052,7 +1052,16 @@ final class CatalogTools {
                 errors.add("${target.id}: invalid Java declaration")
             }
             Map development = target.development instanceof Map ? target.development as Map : [:]
-            if ((development.keySet() as Set) != ['serverPort'] as Set ||
+            Set<String> developmentKeys = ['serverPort'] as Set
+            if (development.containsKey('runMinecraftVersion')) {
+                developmentKeys.add('runMinecraftVersion')
+                if (loader != 'fabric' ||
+                        development.runMinecraftVersion != minecraft ||
+                        minecraftCompileVersion(target) == minecraft) {
+                    errors.add("${target.id}: development run must use the final Minecraft version of its pre-release Fabric baseline")
+                }
+            }
+            if ((development.keySet() as Set) != developmentKeys ||
                 !(development.serverPort instanceof Number) ||
                 (development.serverPort as int) < 1 || (development.serverPort as int) > 65535) {
                 errors.add("${target.id}: invalid development server port")
@@ -1197,7 +1206,8 @@ final class CatalogTools {
                 '26.1.1' : ['paper'],
                 '26.1.2' : ['paper', 'purpur', 'folia'],
                 '26.2'   : ['paper', 'purpur', 'folia'],
-                '26.3'   : ['paper', 'purpur', 'folia']
+                '26.3'   : ['paper', 'purpur', 'folia'],
+                '26.4'   : ['paper']
         ]
         if (plugin.compatibility != expectedCompatibility ||
                 plugin.excluded != ['waterfall', 'sponge', 'geyser']) {
@@ -1257,8 +1267,8 @@ final class CatalogTools {
                 'id', 'platform', 'version', 'build', 'channel', 'url', 'sha256', 'javaRelease'
         ] as Set
         Set runtimeIds = [] as Set
-        if (runtimes.size() != 23 || runtimes.size() != rawRuntimes.size()) {
-            errors.add('serverPluginRuntimes must contain exactly 23 entries')
+        if (runtimes.size() != 25 || runtimes.size() != rawRuntimes.size()) {
+            errors.add('serverPluginRuntimes must contain exactly 25 entries')
         }
         runtimes.each { Map runtime ->
             if ((runtime.keySet() as Set) != runtimeKeys ||
@@ -1275,7 +1285,7 @@ final class CatalogTools {
                     !(runtime.javaRelease in [17, 21, 25])) {
                 errors.add("${runtime.id}: invalid immutable server runtime declaration")
             }
-            if (runtime.platform in ['paper', 'folia'] &&
+            if (runtime.platform in ['paper', 'folia', 'velocity'] &&
                     !runtime.url.toString().contains("/objects/${runtime.sha256}/")) {
                 errors.add("${runtime.id}: Fill artifact URL must be content addressed")
             }
@@ -1287,7 +1297,8 @@ final class CatalogTools {
             }
         }
         if (!runtimeIds.containsAll(expectedBackendRuntimeIds + [
-                'velocity-4.2.0-30', 'bungeecord-2096', 'bungeeguard-1.4.0',
+                'velocity-4.2.0-30', 'bungeecord-2096', 'velocity-4.3.2-snapshot-54',
+                'bungeeguard-1.4.0',
                 'protocollib-5.4.0', 'buildtools-200'] as Set) ||
                 runtimes.find { it.id == 'paper-26.1.1' }?.channel != 'ALPHA' ||
                 runtimes.find { it.id == 'paper-26.3' } != [
@@ -1321,6 +1332,7 @@ final class CatalogTools {
             List dependencies = topology.dependencies instanceof List ? topology.dependencies as List : []
             boolean developmentOnly = topology.developmentOnly == true
             Set<String> expectedKeys = developmentOnly ? developmentTopologyKeys : topologyKeys
+            if (mode in ['velocity', 'bungeecord']) expectedKeys = expectedKeys + 'proxyRuntime'
             Map compatibility = developmentOnly ? expectedDevelopmentCompatibility : expectedCompatibility
             boolean promoted = !developmentOnly
             if ((topology.keySet() as Set) != expectedKeys || !(mode in counts.keySet()) ||
@@ -1351,6 +1363,15 @@ final class CatalogTools {
                     (kernel != 'paper' || dependencies != ['velocity'])) {
                 errors.add("${topology.id}: Velocity representative topology requires Paper")
             }
+            if (mode in ['velocity', 'bungeecord']) {
+                Map pins = minecraft == '26.4'
+                        ? [velocity: 'velocity-4.3.2-snapshot-54']
+                        : [velocity: 'velocity-4.2.0-30', bungeecord: 'bungeecord-2096']
+                if (topology.proxyRuntime != pins[mode] ||
+                        !runtimes.any { it.id == topology.proxyRuntime && it.platform == mode }) {
+                    errors.add("${topology.id}: missing or mismatched proxy runtime")
+                }
+            }
             if (mode == 'bungeecord') {
                 List expectedDependencies = minecraft == '1.20.1' && kernel == 'spigot'
                         ? ['bungeecord', 'bungeeguard', 'protocollib']
@@ -1368,15 +1389,16 @@ final class CatalogTools {
                 errors.add("${topology.id}: Spigot is supported only on 1.20.1 outside Velocity")
             }
         }
-        if (topologies.size() != rawTopologies.size() || topologies.size() != 35 ||
-                counts != [standalone: 20, velocity: 7, bungeecord: 8]) {
-            errors.add('serverPluginTopologies must contain 20 standalone, 7 Velocity, and 8 BungeeCord runs')
+        if (topologies.size() != rawTopologies.size() || topologies.size() != 37 ||
+                counts != [standalone: 21, velocity: 8, bungeecord: 8] ||
+                !topologyIds.containsAll(['26.4-paper-standalone', '26.4-paper-velocity'])) {
+            errors.add('serverPluginTopologies must contain 21 standalone, 8 Velocity, and 8 BungeeCord runs including all 26.4 Paper runs')
         }
         Set<Integer> modPorts = (catalog.targets as List).collectMany { Map target ->
             targetRuntimeSpecs(target).collect { (it.serverPort as Number).intValue() }
         } as Set<Integer>
-        List<Integer> expectedPorts = (26000..26052).toList() + [26153] + (26054..26064).toList()
-        if (ports != expectedPorts || ports.toSet().size() != 65 ||
+        List<Integer> expectedPorts = (26000..26052).toList() + [26153] + (26054..26068).toList()
+        if (ports != expectedPorts || ports.toSet().size() != 69 ||
                 !ports.toSet().intersect(modPorts).isEmpty()) {
             errors.add('server plugin ports must match the exact topology allocation, be unique, and be disjoint from mod runs')
         }

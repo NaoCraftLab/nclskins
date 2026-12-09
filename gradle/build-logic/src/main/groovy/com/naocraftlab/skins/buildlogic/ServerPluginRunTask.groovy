@@ -54,6 +54,7 @@ abstract class ServerPluginRunTask extends DefaultTask {
         Map catalog = CatalogTools.loadJson(catalogFile.get().asFile.toPath())
         Map topology = catalog.serverPluginTopologies.find { it.id == topologyId.get() } as Map
         if (topology == null) throw new GradleException("Unknown server plugin topology ${topologyId.get()}")
+
         File marker = new File(root, ServerPluginRuntimeSupport.EULA_MARKER)
         if (!ServerPluginRuntimeSupport.validEulaMarker(marker.toPath())) {
             throw new GradleException('Minecraft EULA is not accepted for managed runtimes. Run: ' +
@@ -162,8 +163,7 @@ abstract class ServerPluginRunTask extends DefaultTask {
     }
 
     private Role proxyRole(File root, Map catalog, Map topology, File stateRoot, File plugin) {
-        String runtimeId = (catalog.serverPluginRuntimes as List<Map>).find { it.platform == topology.mode }.id.toString()
-        Map runtimeSpec = runtime(catalog, runtimeId)
+        Map runtimeSpec = ServerPluginRuntimeSupport.proxyRuntime(catalog, topology)
         File proxyJar = resolveRuntime(root, catalog, runtimeSpec, null)
         File directory = new File(stateRoot, 'proxy')
         install(directory, plugin)

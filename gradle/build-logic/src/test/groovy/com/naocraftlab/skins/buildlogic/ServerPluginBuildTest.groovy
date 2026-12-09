@@ -8,6 +8,31 @@ import static org.junit.jupiter.api.Assertions.*
 
 final class ServerPluginBuildTest {
     @Test
+    void paper264TopologiesKeepVersionMatchedRuntimesAndForwarding() {
+        Map catalog = CatalogTools.loadCatalog(new File('../..').canonicalFile)
+        List<Map> runs = catalog.serverPluginTopologies.findAll { it.minecraft == '26.4' }
+        assertEquals(['26.4-paper-standalone', '26.4-paper-velocity'], runs*.id)
+        assertEquals(['paper'], catalog.serverPlugin.compatibility['26.4'])
+        assertEquals('velocity-4.3.2-snapshot-54', ServerPluginRuntimeSupport.proxyRuntime(catalog, runs[1]).id)
+        assertEquals(['LAN', 'Fabric', 'NeoForge', 'Paper', 'Velocity Paper'],
+                RunDirectorySupport.serverEntries(catalog, '26.4')*.name)
+        assertEquals([25565, 25581, 25582, 26065, 26066],
+                RunDirectorySupport.serverEntries(catalog, '26.4').collect { it.ip.split(':').last().toInteger() })
+        Map velocity = ServerPluginRuntimeSupport.managedFiles(runs[1], 'fixture-token', '')
+        ['lobby', 'target'].each { role ->
+            assertTrue(velocity["${role}/config/paper-global.yml"].contains('velocity:\n    enabled: true\n    online-mode: true'))
+            assertFalse(velocity.containsKey("${role}/spigot.yml".toString()))
+        }
+        Map old = catalog.serverPluginTopologies.find { it.id == '26.3-paper-bungeecord' }
+        assertEquals('bungeecord-2096', ServerPluginRuntimeSupport.proxyRuntime(catalog, old).id)
+        assertThrows(IllegalArgumentException) {
+            ServerPluginRuntimeSupport.proxyRuntime(catalog, runs[1] + [proxyRuntime: old.proxyRuntime])
+        }
+        assertTrue(ServerPluginRuntimeSupport.managedFiles(old, '', 'fixture-token')['lobby/spigot.yml']
+                .contains('bungeecord: true'))
+    }
+
+    @Test
     void semanticScanIgnoresHiddenUpstreamResearchButChecksProduction() {
         File root = Files.createTempDirectory('semantic-research-').toFile()
         try {
