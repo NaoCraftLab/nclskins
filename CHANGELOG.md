@@ -1,3 +1,9 @@
+## 1.3.3
+
+### Fixed
+
+- Fixed a crash on startup with Customizable Player Models (CPM) 0.6.28a or later
+
 ## 1.4.0-beta.4
 
 ### Added

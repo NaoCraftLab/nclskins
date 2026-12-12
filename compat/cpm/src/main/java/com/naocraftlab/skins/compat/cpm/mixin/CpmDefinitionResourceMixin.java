@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(targets = "com.tom.cpm.shared.definition.ModelDefinition", remap = false)
 abstract class CpmDefinitionResourceMixin {
     @SuppressWarnings("deprecation")
-    @WrapOperation(method = "resolveAll()V",
+    @WrapOperation(method = {"resolveAll()V", "prepareSkin()Ljava/util/concurrent/CompletableFuture;"},
             at = @At(value = "INVOKE", target = "Lcom/tom/cpm/shared/config/Player;isClientPlayer()Z"),
             require = 1, expect = 1, allow = 1)
     private boolean nclskins$selfResources(Player<?> player, Operation<Boolean> original) {

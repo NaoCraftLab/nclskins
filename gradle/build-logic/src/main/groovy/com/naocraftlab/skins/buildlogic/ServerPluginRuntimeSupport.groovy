@@ -11,6 +11,14 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 
 final class ServerPluginRuntimeSupport {
+    static Map proxyRuntime(Map catalog, Map topology) {
+        Map pin = (catalog.serverPluginRuntimes as List<Map>).find { it.id == topology.proxyRuntime }
+        if (!(topology.mode in ['velocity', 'bungeecord']) || pin == null || pin.platform != topology.mode) {
+            throw new IllegalArgumentException("${topology.id}: missing or mismatched proxy runtime")
+        }
+        pin
+    }
+
     static Map buildToolsRuntime(Map catalog, String minecraft) {
         List<Map> matches = (catalog.serverPluginRuntimes as List<Map>).findAll {
             it.platform == 'buildtools' && it.version == minecraft
@@ -66,7 +74,9 @@ final class ServerPluginRuntimeSupport {
         if (topology.mode == 'velocity') {
             result['proxy/velocity.toml'] = velocityToml(topology, velocitySecret)
             ['lobby', 'target'].each { String role ->
-                result["${role}/spigot.yml"] = "settings:\n  bungeecord: false\n"
+                if (!mergedPaperConfiguration(topology)) {
+                    result["${role}/spigot.yml"] = "settings:\n  bungeecord: false\n"
+                }
                 result["${role}/config/paper-global.yml"] = velocityPaperGlobal(velocitySecret)
             }
         } else {
@@ -210,6 +220,10 @@ try = ["lobby"]
     online-mode: true
     secret: '${secret}'
 """
+    }
+
+    private static boolean mergedPaperConfiguration(Map topology) {
+        topology.kernel == 'paper' && topology.minecraft == '26.4'
     }
 
     private static String bungeeConfig(Map topology) {

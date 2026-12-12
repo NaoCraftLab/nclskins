@@ -4,6 +4,10 @@ plugins {
     id 'maven-publish'
 }
 
+if (providers.gradleProperty('nclskinsRunMinecraftVersion').isPresent()) {
+    layout.buildDirectory.set(layout.projectDirectory.dir('build/idea-final-runtime'))
+}
+
 apply from: '../../../gradle/target-conventions.gradle'
 ext.nclskinsFabricDependencyConfiguration = 'implementation'
 apply from: '../../../gradle/loader-conventions/fabric.gradle'

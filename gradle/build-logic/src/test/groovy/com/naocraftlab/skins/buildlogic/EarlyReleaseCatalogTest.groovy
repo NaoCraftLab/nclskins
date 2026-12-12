@@ -23,9 +23,9 @@ class EarlyReleaseCatalogTest {
         assertEquals(siblings, CatalogTools.releaseTargets(catalog).findAll { it.id != target.id })
         assertEquals('fabric-26.3', CatalogTools.optionalCompileTargetId(catalog, target, 'fancymenu'))
         assertEquals('fabric-26.3', CatalogTools.optionalCompileTargetId(catalog, target, 'waveycapes'))
-        assertEquals('cxjd3tij', CatalogTools.cpmArtifact(catalog, target, false).versionId)
-        assertNull(CatalogTools.cpmArtifact(catalog, target, true))
-        assertNull(CatalogTools.optionalDependencyPredicate(catalog, target, 'cpm'))
+        assertEquals('ox900qeK', CatalogTools.cpmArtifact(catalog, target, false).versionId)
+        assertEquals('ox900qeK', CatalogTools.cpmArtifact(catalog, target, true).versionId)
+        assertEquals('*', CatalogTools.optionalDependencyPredicate(catalog, target, 'cpm'))
         assertEquals([], catalog.optionalDependencies.fancymenu.runtimeArtifacts[target.id])
         assertTrue(catalog.optionalDependencies.fancymenu.runtimeUnavailableTargets.contains(target.id))
     }
@@ -66,10 +66,10 @@ class EarlyReleaseCatalogTest {
         Map early = CatalogTools.selectTarget(catalog, 'fabric-26.4')
         Map stable = CatalogTools.selectTarget(catalog, 'fabric-26.3')
         Map cpm = catalog.optionalDependencies.cpm
-        Map reference = cpm.compileOnlyArtifacts[early.id]
-        cpm.versions[early.id] = reference.versionId
+        Map reference = cpm.artifacts[early.id]
+        cpm.compileOnlyArtifacts = [(early.id): reference]
         assertThrows(IllegalArgumentException) { CatalogTools.releaseTargets(catalog) }
-        cpm.versions.remove(early.id)
+        cpm.compileOnlyArtifacts.remove(early.id)
         cpm.versions.remove(stable.id)
         cpm.artifacts.remove(stable.id)
         cpm.compileOnlyArtifacts[stable.id] = reference
@@ -78,7 +78,7 @@ class EarlyReleaseCatalogTest {
     }
 
     @Test
-    void marketplaceDependenciesExcludeCompileOnlyCpmWithoutRemovingRuntimeSibling() {
+    void historicalBetaExcludesUnverifiedCpmWithoutRemovingRuntimeSibling() {
         Map catalog = earlyCatalog()
         Map release = [version: '1.4.0-beta.4', channel: 'beta']
         Map early = AssembleReleaseTask.publicationTarget(catalog,
@@ -116,6 +116,24 @@ class EarlyReleaseCatalogTest {
         assertEquals('26.4', publication.minecraftVersion)
         assertEquals('nclskins-1.3.2+26.4-fabric.jar', AssembleReleaseTask.artifactName(target, '1.3.2'))
         assertEquals(['26.4-pre.3'], UpdateCatalogSite.nativeRuntimeVersions(target))
+    }
+
+    @Test
+    void patchListsOnlyFinalFabricOnBothPlatforms() {
+        Map catalog = earlyCatalog()
+        Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')
+        Map item = AssembleReleaseTask.publicationTarget(catalog, target,
+                [version: '1.3.3', channel: 'release'], [:], [:])
+        Map manifest = [platforms: catalog.mod.platforms, releaseNotes: [text: 'Fix']]
+        assertEquals(['26.4'], PublicationSupport.modrinthMetadata(manifest, item).game_versions)
+        assertEquals(['26.4', 'Fabric', 'Client', 'Server', 'Java 25'],
+                PublicationSupport.curseForgeMetadata(manifest, item).gameVersionNames)
+        assertFalse(item.containsKey('releaseStage') || item.containsKey('runtimeVersion'))
+        assertTrue(PublicationSupport.validPublicationGameVersions(item))
+        assertFalse(PublicationSupport.validPublicationGameVersions(item + [gameVersions: ['26.4', '26.4-rc-2']]))
+        assertFalse(PublicationSupport.validPublicationGameVersions(item + [releaseStage: 'early',
+                runtimeVersion: '26.4-pre.3', gameVersions: ['26.4-pre-3']]))
+        assertEquals('26.4-pre-3', CatalogTools.minecraftCompileVersion(target))
     }
 
     private Map earlyCatalog() {

@@ -38,7 +38,7 @@ final class ReleaseSelection {
                 historicalCommit: oldCommit,
                 baseTag: null,
                 paths: [],
-                targetIds: CatalogTools.releaseTargets(catalog).collect { it.id.toString() },
+                targetIds: CatalogTools.unplannedReleaseTargets(catalog, releaseTag).collect { it.id.toString() },
                 reasons: [:]
         ]
     }
@@ -52,7 +52,7 @@ final class ReleaseSelection {
         List<Map> historicalCatalogs = baseTag == null
                 ? [] : [catalogAtRef(repository, baseTag)]
         Map affected = selectFromPaths(
-                repository, catalog, paths, baseTag != null, historicalCatalogs)
+                repository, catalog, paths, baseTag != null, historicalCatalogs, releaseTag)
         [sourceCommit: sourceCommit, baseTag: baseTag, paths: paths,
          targetIds: affected.targetIds, reasons: affected.reasons]
     }
@@ -62,14 +62,15 @@ final class ReleaseSelection {
             Map catalog,
             Collection<String> rawPaths,
             boolean hasBaseTag,
-            Collection<Map> historicalCatalogs = []) {
+            Collection<Map> historicalCatalogs = [],
+            String version = null) {
         List<String> productionPaths = rawPaths.findAll {
             it != 'gradle/version.properties'
         } as List<String>
         Map result = CatalogTools.affectedResult(
                 repository, catalog, productionPaths, historicalCatalogs)
-        List<String> allTargets = CatalogTools.releaseTargets(catalog).collect { it.id.toString() }
-        if (!hasBaseTag || (result.targetIds as List).isEmpty()) {
+        List<String> allTargets = CatalogTools.unplannedReleaseTargets(catalog, version).collect { it.id.toString() }
+        if (version == CatalogTools.CPM_PATCH_RELEASE || !hasBaseTag || (result.targetIds as List).isEmpty()) {
             return [targetIds: allTargets, reasons: result.reasons]
         }
         List<String> selected = (result.targetIds as List).findAll { it in allTargets }

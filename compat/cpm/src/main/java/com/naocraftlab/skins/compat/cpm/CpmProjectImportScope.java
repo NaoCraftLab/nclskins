@@ -1,6 +1,9 @@
 package com.naocraftlab.skins.compat.cpm;
 
 import com.tom.cpm.shared.editor.Editor;
+import com.tom.cpm.shared.editor.project.IProject;
+import com.tom.cpm.shared.editor.project.ProjectFile;
+import com.tom.cpm.shared.editor.template.EditorTemplate;
 import com.tom.cpm.shared.editor.util.ModelDescription.CopyProtection;
 import com.tom.cpm.shared.definition.Link;
 import com.tom.cpm.shared.definition.ModelDefinition;
@@ -73,9 +76,22 @@ public final class CpmProjectImportScope {
             if (bind) description.uuid = null;
         }
     }
-    public static void loadProject(Editor editor,long revision,com.tom.cpm.shared.editor.project.IProject project) throws IOException {
+    public interface TemplateAccess {}
+
+    private record PreparedProject(ProjectFile file) implements IProject {
+        @Override public byte[] getEntry(String name) { return file.getEntry(name); }
+        @Override public List<String> listEntires(String name) { return file.listEntires(name); }
+        public <T> void future(java.util.concurrent.CompletableFuture<T> value, java.util.function.Consumer<T> apply) {
+            if (!value.isDone()) throw new IllegalStateException("Unprepared CPM dependency");
+            apply.accept(value.getNow(null));
+        }
+    }
+
+    public static void loadProject(Editor editor,long revision,ProjectFile file) throws IOException {
         var frame=CURRENT.get();if(frame==null || frame.editor!=editor || frame.revision!=revision)throw new MissingData();
-        if(!CpmProjectTextureAccess.class.isAssignableFrom(com.tom.cpm.shared.editor.Generators.class))throw new UnsupportedData();
+        if(!CpmProjectTextureAccess.class.isAssignableFrom(com.tom.cpm.shared.editor.Generators.class)
+                || !TemplateAccess.class.isAssignableFrom(EditorTemplate.class))throw new UnsupportedData();
+        IProject project = new PreparedProject(file);
         if(!com.tom.cpm.shared.editor.project.ProjectIO.loaders.containsKey(project.getJson("config.json").getInt("version")))throw new UnsupportedData();
         com.tom.cpm.shared.editor.project.ProjectIO.loadProject(editor,project);
     }

@@ -65,7 +65,7 @@ public final class CpmBehaviorProbe {
         ((CpmPlayerAccess) player).nclskins$source(source);
         com.tom.cpl.util.Image image;
         try (var input = new java.io.FileInputStream(new File(accessoryFixtures,"accessory-geometry-sheet.png"))) { image = Image.loadFrom(input); }
-        var definition = loader.loadModel(image,player); definition.resolveAll();
+        var definition = loader.loadModel(image,player); resolve(definition);
         player.setModelDefinition(CompletableFuture.completedFuture(definition),false); player.getModelDefinition();
         check(source.accessories().present(),"native source receives decoded production accessory observation");
         return definition::cleanup;
@@ -168,6 +168,22 @@ public final class CpmBehaviorProbe {
                 System.out.println("PASS focused actual primary binding and displayed-body producers");
                 return;
             }
+            if (args.length > 2 && args[2].equals("resolution")) {
+                resolutionOwnership();
+                publish(PREVIEW, WORLD, "nclskins:limits", 9, true);
+                drain();
+                var preview = fixturePlayer(PREVIEW);
+                ((CpmPlayerAccess) preview).nclskins$source(CapeProjection.skinSource(PREVIEW));
+                var global = config.getEntry(ConfigKeys.GLOBAL_SETTINGS);
+                global.setString(ConfigKeys.SAFETY_PROFILE, "custom:preview-resource-probe");
+                var settings = config.getEntry(ConfigKeys.SAFETY_PROFILES).getEntry("preview-resource-probe");
+                ConfigKeys.MAX_TEX_SHEET_SIZE.setValue(settings, 256);
+                stitchResources(world, false);
+                stitchResources(preview, false);
+                stitchResources(fixturePlayer(new UUID(0, 902)), true);
+                System.out.println("PASS exact stitch limits");
+                return;
+            }
             environmentSettings();
             typedTexturesAndPriority();
             generationScopedRefresh();
@@ -185,6 +201,7 @@ public final class CpmBehaviorProbe {
             }
             pausedPreviewAnimation(new File(args[1]));
             resolveRetirement();
+            resolutionOwnership();
             coldObservationDoesNotWriteConfig(new File(args[0] + ".cold"), new File(args[1]));
         }
         MinecraftCapeFallbackProbe.lifecycle(loader, CpmBehaviorProbe::drain, new File(args[1]));
@@ -305,7 +322,7 @@ public final class CpmBehaviorProbe {
         check(pixels != null && java.util.Arrays.equals(pixels.getData(), source.pixels()), "CPM receives the captured generation without an official lookup");
         ModelDefinition definition = loader.loadModel(pixels, player);
         check(definition instanceof OwnedCpmDefinition && definition.getError() == null, "captured local/official source decodes through pinned CPM");
-        definition.resolveAll();
+        resolve(definition);
         check(definition.doRender() && AUXILIARY.get() == auxiliaryBefore, "captured source resolves without fetching official skin");
         definition.cleanup();
     }
@@ -503,7 +520,7 @@ public final class CpmBehaviorProbe {
                 image = Image.loadFrom(input);
             }
             ModelDefinition definition = loader.loadModel(image, player);
-            definition.resolveAll();
+            resolve(definition);
             player.setModelDefinition(CompletableFuture.completedFuture(definition), false);
             config = new ModConfigFile(file);
             keys = java.util.Set.copyOf(config.keySet());
@@ -527,7 +544,7 @@ public final class CpmBehaviorProbe {
         try (var input = new java.io.FileInputStream(new File(fixtures, "accessory-geometry-only.png"))) {
             definition = loader.loadModel(Image.loadFrom(input), player);
         }
-        definition.resolveAll();
+        resolve(definition);
         player.setModelDefinition(CompletableFuture.completedFuture(definition), false);
         var registry = definition.getAnimations();
         var body = definition.getModelElementFor(com.tom.cpm.shared.model.PlayerModelParts.BODY).get();
@@ -688,8 +705,8 @@ public final class CpmBehaviorProbe {
         var previousClient = MinecraftClientAccess.get();
         var previousCommon = MinecraftCommonAccess.get();
         initializeHost(configuration);
-        loader = new ModelDefinitionLoader<>(FakePlayer::new, id -> id, id -> "Fixture") {
-            @Override public java.io.InputStream load(com.tom.cpm.shared.definition.Link link,
+        loader = new CpmProbeLoader<>(FakePlayer::new, id -> id, id -> "Fixture") {
+            @Override byte[] resource(com.tom.cpm.shared.definition.Link link,
                     com.tom.cpm.shared.config.ResourceLoader.ResourceEncoding encoding, ModelDefinition definition) {
                 throw new AssertionError("Dispatched embedded preview must not load linked resources");
             }
@@ -757,7 +774,7 @@ public final class CpmBehaviorProbe {
                 byte[] bytes = resourcePayload(type);
                 ModelDefinition self = loader.loadModel(bytes, world);
                 check(self.getError() == null, "native self admits a 512px texture under the remote 256px profile");
-                self.resolveAll();
+                resolve(self);
                 check(self.doRender(), "native self resolves the resource control");
                 Player<?> remote = fixturePlayer(UUID.fromString("00000000-0000-0000-0000-000000000009"));
                 ModelDefinition denied = loader.loadModel(bytes, remote);
@@ -767,7 +784,7 @@ public final class CpmBehaviorProbe {
                 ModelDefinition owned = loader.loadModel(bytes, preview);
                 check(owned instanceof OwnedCpmDefinition && owned.getError() == null,
                         "own draft must admit the same native resource as self, not the remote profile");
-                owned.resolveAll();
+                resolve(owned);
                 check(owned.doRender() && owned.getTexture(com.tom.cpm.shared.model.TextureSheetType.SKIN, true).getImage().getWidth() == 512,
                         "owned resource reaches native resolve intact");
                 var animated = com.tom.cpm.shared.animation.AnimationRegistry.class.getDeclaredField("animatedTextures");
@@ -864,21 +881,37 @@ public final class CpmBehaviorProbe {
         } finally { CapeProjection.retireSkin(foreignId); }
     }
 
+    static void resolve(ModelDefinition definition) throws Exception {
+        resolve(definition, CpmBehaviorProbe::drain);
+    }
+
+    static void resolve(ModelDefinition definition, Runnable progress) throws Exception {
+        if (IModelPart.class.getMethod("resolve").getReturnType() == IResolvedModelPart.class) {
+            definition.resolveAll();
+            return;
+        }
+        definition.startResolve();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (definition.getResolveState() == ModelDefinition.ModelLoadingState.RESOLVING && System.nanoTime() < deadline) {
+            progress.run();
+            Thread.sleep(1);
+        }
+        if (definition.getError() instanceof SafetyException blocked) throw blocked;
+        if (definition.getResolveState() != ModelDefinition.ModelLoadingState.LOADED)
+            throw new AssertionError("CPM resolution did not load: " + definition.getResolveState(), definition.getError());
+    }
+
     private static void stitchResources(Player<?> player, boolean blocked) throws Exception {
         ModelDefinition definition = loader.loadModel(payload(1), player);
-        definition.setParts(List.of(new IModelPart() {
-            public IResolvedModelPart resolve() {
-                return new IResolvedModelPart() {
-                    public void stitch(com.tom.cpm.shared.util.TextureStitcher stitcher) {
-                        for (int i = 0; i < 32; i++) stitcher.stitchImage(new Image(64, 64), null);
-                    }
-                };
-            }
-            public void write(IOHelper output) {}
-            public ModelPartType getType() { return ModelPartType.END; }
-        }));
+        definition.setParts(List.of(part(ModelPartType.END, () -> {
+            return new IResolvedModelPart() {
+                public void stitch(com.tom.cpm.shared.util.TextureStitcher stitcher) {
+                    for (int i = 0; i < 32; i++) stitcher.stitchImage(new Image(64, 64), null);
+                }
+            };
+        })));
         boolean rejected = false;
-        try { definition.resolveAll(); }
+        try { resolve(definition); }
         catch (SafetyException expected) { rejected = true; }
         check(rejected == blocked, "native stitcher must retain self capacity for own draft and remote limit otherwise");
         if (!blocked) check(definition.doRender(), "self-capacity stitch reaches renderable definition");
@@ -935,7 +968,7 @@ public final class CpmBehaviorProbe {
         var source = CapeProjection.skinSource(PREVIEW);
         var definition = new OwnedCpmDefinition(loader, world, source);
         definition.setParts(List.of());
-        definition.resolveAll();
+        resolve(definition);
         AtomicInteger freed = new AtomicInteger();
         var texture = trackedTexture(freed);
         definition.setTexture(com.tom.cpm.shared.model.TextureSheetType.CAPE, texture);
@@ -976,7 +1009,7 @@ public final class CpmBehaviorProbe {
         publish(PREVIEW, WORLD, "nclskins:error", 9, true);
         var failed = new OwnedCpmDefinition(loader, world, CapeProjection.skinSource(PREVIEW));
         failed.setParts(List.of());
-        failed.resolveAll();
+        resolve(failed);
         AtomicInteger errorFreed = new AtomicInteger();
         failed.setTexture(com.tom.cpm.shared.model.TextureSheetType.CAPE, trackedTexture(errorFreed));
         failed.decoded();
@@ -988,6 +1021,104 @@ public final class CpmBehaviorProbe {
         errorLease.close();
         drain();
         check(errorFreed.get() == 1, "error finalizer frees resources after final lease");
+    }
+
+    private static IModelPart part(ModelPartType type, java.util.concurrent.Callable<Object> resolve) {
+        return (IModelPart) Proxy.newProxyInstance(IModelPart.class.getClassLoader(), new Class<?>[]{IModelPart.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "resolve" -> {
+                        Object value = resolve.call();
+                        yield method.getReturnType() == CompletableFuture.class && !(value instanceof CompletableFuture<?>)
+                                ? CompletableFuture.completedFuture(value) : value;
+                    }
+                    case "getType" -> type;
+                    case "write" -> null;
+                    default -> throw new AssertionError(method);
+                });
+    }
+
+    private static void resolutionOwnership() throws Exception {
+        boolean async = IModelPart.class.getMethod("resolve").getReturnType() == CompletableFuture.class;
+        var start = OwnedCpmDefinition.class.getDeclaredMethod("startResolve", java.util.concurrent.Executor.class);
+        start.setAccessible(true);
+        for (String mode : List.of("inline", "reject", "skip", "late", "replace", "failure", "blocked")) {
+            boolean delayed = !List.of("inline", "reject", "skip").contains(mode);
+            if (delayed && !async) continue;
+            publish(PREVIEW, WORLD, "nclskins:resolve-" + mode, 10, true);
+            drain();
+            Player<?> preview = fixturePlayer(PREVIEW);
+            var source = CapeProjection.skinSource(PREVIEW);
+            ((CpmPlayerAccess) preview).nclskins$source(source);
+            var definition = new OwnedCpmDefinition(loader, preview, source);
+            var gate = new CompletableFuture<IResolvedModelPart>();
+            var calls = new AtomicInteger();
+            var freed = new AtomicInteger();
+            var resolved = new IResolvedModelPart() {
+                public void preApply(ModelDefinition model) {
+                    model.setTexture(com.tom.cpm.shared.model.TextureSheetType.CAPE, trackedTexture(freed));
+                    model.setTexture(com.tom.cpm.shared.model.TextureSheetType.SKIN,
+                            new com.tom.cpm.shared.skin.TextureProvider(new Image(64, 64), new com.tom.cpl.math.Vec2i(64, 64)));
+                }
+            };
+            definition.setParts(List.of(part(ModelPartType.END, () -> { calls.incrementAndGet(); return delayed ? gate : resolved; })));
+            definition.decoded();
+            var queue = new java.util.ArrayDeque<Runnable>();
+            java.util.concurrent.Executor executor = task -> {
+                if (mode.equals("reject")) throw new java.util.concurrent.RejectedExecutionException();
+                queue.add(task);
+            };
+            try {
+                start.invoke(definition, executor);
+                start.invoke(definition, executor);
+                check(!mode.equals("reject") && queue.size() == 1, "single admission");
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                if (!mode.equals("reject") || !(e.getCause() instanceof java.util.concurrent.RejectedExecutionException)) throw e;
+            }
+            if (mode.equals("skip")) definition.cleanup();
+            if (!queue.isEmpty()) queue.remove().run();
+            if (mode.equals("skip") || mode.equals("reject")) {
+                check(GAME.size() == 1, "single cleanup queued " + mode);
+                drain();
+                check(calls.get() == 0 && freed.get() == 0 && !definition.doRender(), "release without start " + mode);
+                continue;
+            }
+            check(calls.get() == 1, "one real CPM part resolution");
+            var lease = definition.acquire();
+            check(lease != null, "held frame");
+            if (delayed) {
+                check(!gate.isDone() && !definition.doRender() && definition.getResolveState() == ModelDefinition.ModelLoadingState.RESOLVING,
+                        "pending beyond resolveAll return");
+                if (mode.equals("replace")) {
+                    publish(PREVIEW, WORLD, "nclskins:replacement", 11, true);
+                    lease.close();
+                    drain();
+                    check(!source.active() && !definition.selfResources() && freed.get() == 0, "retired producer still owns resources");
+                }
+                if (mode.equals("failure") || mode.equals("blocked")) {
+                    Throwable reason = mode.equals("failure") ? new IOException() : new SafetyException(SafetyException.BlockReason.LINK_OVERFLOW);
+                    gate.completeExceptionally(new java.util.concurrent.CompletionException(new java.util.concurrent.ExecutionException(reason)));
+                    check(definition.getError() == reason && !definition.doRender() && definition.getResolveState() ==
+                            (mode.equals("failure") ? ModelDefinition.ModelLoadingState.ERRORRED : ModelDefinition.ModelLoadingState.SAFETY_BLOCKED),
+                            "recovered CPM failure retains cause and classification " + mode);
+                } else gate.complete(resolved);
+            }
+            if (mode.equals("late") || mode.equals("inline")) {
+                check(definition.doRender() && definition.getResolveState() == ModelDefinition.ModelLoadingState.LOADED,
+                        "active definition publishes terminal success " + mode);
+            }
+            if (mode.equals("replace")) check(!definition.doRender() && CapeProjection.skinSource(PREVIEW) != source,
+                    "late completion cannot resurrect retired source");
+            definition.cleanup();
+            definition.cleanup();
+            drain();
+            if (!mode.equals("replace")) check(freed.get() == 0, "last frame still owns texture");
+            lease.close(); lease.close();
+            drain();
+            check(freed.get() == (gate.isCompletedExceptionally() ? 0 : 1) && !definition.doRender(), "single terminal cleanup " + mode);
+            System.out.println("PASS resolution " + mode);
+        }
+        CapeProjection.retireSkin(PREVIEW);
+        drain();
     }
 
     private static void resolveRetirement() throws Exception {
@@ -1004,21 +1135,17 @@ public final class CpmBehaviorProbe {
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger freed = new AtomicInteger();
-        definition.setParts(List.of(new IModelPart() {
-            public IResolvedModelPart resolve() throws IOException {
-                entered.countDown();
-                await(release);
-                return new IResolvedModelPart() {
-                    public void preApply(ModelDefinition model) {
-                        model.setTexture(com.tom.cpm.shared.model.TextureSheetType.CAPE, trackedTexture(freed));
-                        model.setTexture(com.tom.cpm.shared.model.TextureSheetType.SKIN,
-                                new com.tom.cpm.shared.skin.TextureProvider(new Image(64, 64), new com.tom.cpl.math.Vec2i(64, 64)));
-                    }
-                };
-            }
-            public void write(IOHelper out) {}
-            public ModelPartType getType() { return ModelPartType.SKIN_TYPE; }
-        }));
+        definition.setParts(List.of(part(ModelPartType.SKIN_TYPE, () -> {
+            entered.countDown();
+            await(release);
+            return new IResolvedModelPart() {
+                public void preApply(ModelDefinition model) {
+                    model.setTexture(com.tom.cpm.shared.model.TextureSheetType.CAPE, trackedTexture(freed));
+                    model.setTexture(com.tom.cpm.shared.model.TextureSheetType.SKIN,
+                            new com.tom.cpm.shared.skin.TextureProvider(new Image(64, 64), new com.tom.cpl.math.Vec2i(64, 64)));
+                }
+            };
+        })));
         definition.decoded();
         drain();
         definition.startResolve();

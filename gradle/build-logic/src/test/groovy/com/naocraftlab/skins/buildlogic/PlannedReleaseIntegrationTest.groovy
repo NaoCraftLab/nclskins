@@ -262,6 +262,13 @@ final class PlannedReleaseIntegrationTest {
                 assertEquals(replacePlugin ? 12 : 13, plan.components.count { it.preserve })
                 assertEquals(replacePlugin ? 12 : 13, plan.preservedGithub.size())
                 Map plugin = (plan.components as List<Map>).find { it.id == 'server-plugin' }
+                assertTrue(plugin.gameVersions.contains('26.4'))
+                platform.unavailableCurseForgeTag = '26.4'
+                assertEquals('server-plugin: platform game version or loader is not available',
+                        assertThrows(IllegalStateException) {
+                            PlanReleaseTask.verifyAvailability(platform, [plugin], 'fixture', 'fixture')
+                        }.message)
+                platform.unavailableCurseForgeTag = null
                 assertEquals("${platform.version}.${replacePlugin ? 2 : 1}".toString(), plugin.versionNumber)
                 assertEquals("${platform.version}.${replacePlugin ? 2 : 1}+universal".toString(), plugin.name)
                 Map preservedPlugin = (plan.preservedGithub as List<Map>).find {
@@ -464,7 +471,7 @@ final class PlannedReleaseIntegrationTest {
         List<String> requests = []
         String unavailableCurseForgeTag
         private static final List<String> FINAL_GAMES = ['1.20.1', '1.21.1', '1.21.11',
-                '26.1', '26.1.1', '26.1.2', '26.2', '26.3']
+                '26.1', '26.1.1', '26.1.2', '26.2', '26.3', '26.4']
 
         @Override String requireSecret(String name) { secretCalls++; 'fixture-secret' }
 

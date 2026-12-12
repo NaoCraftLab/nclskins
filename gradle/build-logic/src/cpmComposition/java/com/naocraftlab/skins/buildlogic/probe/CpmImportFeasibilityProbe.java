@@ -93,6 +93,7 @@ public final class CpmImportFeasibilityProbe {
             case "getDefinitionLoader" -> loader;
             case "getVersionCheck" -> null;
             case "getConfig" -> config;
+            case "getConnectedServer" -> null;
             case "i18nFormat" -> a[0];
             case "displayMessagePopup" -> {if(!authoring)throw forbidden("UI.displayMessagePopup");authoringMessages++;yield null;}
             case "error" -> {if(!expectingOverflow)throw forbidden("ILogger.error");overflowErrors++;yield null;}
@@ -126,7 +127,7 @@ public final class CpmImportFeasibilityProbe {
         byte[] exportData=data;
         if(fault.equals("unknown-loss")) {
             var source=new IOHelper(new ByteArrayInputStream(data,1,data.length-1));var kept=new ModelPartCollection();
-            while(true){var part=source.readObjectBlock(ModelPartType.VALUES,(t,b)->t.getFactory().create(b,null));if(part==null)continue;if(part instanceof ModelPartEnd)break;kept.add(part);}exportData=packageBytes(kept);
+            while(true){var part=source.readObjectBlock(ModelPartType.VALUES,(t,b)->t.getFactory().create(b,new CpmReadDefinition()));if(part==null)continue;if(part instanceof ModelPartEnd)break;kept.add(part);}exportData=packageBytes(kept);
         }
         byte[] container=envelope(exportData,backup,link);var mf=ModelFile.load(new ByteArrayInputStream(container));
         var base=new Image(64,64);Arrays.fill(base.getData(),0xff786543);base.setRGB(8,8,0x00123456);var original=base.getData().clone();
@@ -136,7 +137,7 @@ public final class CpmImportFeasibilityProbe {
         if(fault.equals("raw-retag"))type=type==SkinType.SLIM?SkinType.DEFAULT:SkinType.SLIM;
         equal(data,carrierPayload(out,type,data.length),"independent raw payload/channel including unknown and lock bytes");
         var typeReader=new IOHelper(new ByteArrayInputStream(carrierPayload(out,type,data.length),1,data.length-1));
-        while(true){var part=typeReader.readObjectBlock(ModelPartType.VALUES,(t,b)->t.getFactory().create(b,null));if(part==null)continue;if(part instanceof ModelPartEnd)break;
+        while(true){var part=typeReader.readObjectBlock(ModelPartType.VALUES,(t,b)->t.getFactory().create(b,new CpmReadDefinition()));if(part==null)continue;if(part instanceof ModelPartEnd)break;
             if(part instanceof ModelPartSkinType st && st.getSkinType()!=SkinType.UNKNOWN)check(st.getSkinType().getChannel()==type.getChannel(),"independent concrete SKIN_TYPE must agree with selected carrier channel");
         }
         check(out.getRGB(8,8)==0x00123456,"transparent RGB outside template");check(Arrays.equals(original,base.getData()),"base unchanged");return out;
@@ -149,7 +150,7 @@ public final class CpmImportFeasibilityProbe {
                 var i=convert(expected,type,new byte[0],"p:unused");
                 javax.imageio.ImageIO.write(toRaster(i),"png",output.resolve(name+"-"+type+".png").toFile());
                 var checksum=new ChecksumInputStream(new ByteArrayInputStream(Arrays.copyOfRange(carrierPayload(i,type,expected.length),1,expected.length)));var h=new IOHelper(checksum);
-                int parts=0;while(true) { IModelPart part=h.readObjectBlock(ModelPartType.VALUES,(t,b)->t.getFactory().create(b,null));if(part==null)continue;if(part instanceof ModelPartEnd)break;parts++; }checksum.checkSum();
+                int parts=0;while(true) { IModelPart part=h.readObjectBlock(ModelPartType.VALUES,(t,b)->t.getFactory().create(b,new CpmReadDefinition()));if(part==null)continue;if(part instanceof ModelPartEnd)break;parts++; }checksum.checkSum();
                 check(parts>=1,"actual part reader reaches known content");
                 if(name.equals("large"))check(expected.length>2048 && !ModelFile.load(new ByteArrayInputStream(envelope(expected,new byte[0],"p:unused"))).convertable(),"actual >2048 nonconvertable flag still exports at real fit");
             });
@@ -194,7 +195,7 @@ public final class CpmImportFeasibilityProbe {
             var actual=h.readObjectBlock(ModelPartType.VALUES,(t,in)->t.getFactory().create(in,new ModelDefinition(loader,null)));
             check(actual.getType().ordinal()==(modern?20:4),"actual reader correct package versus definition link kind");
             hosted=fault.equals("container-as-payload")?envelope(body,new byte[0],"p:unused"):fault.equals("wrong-kind")?Files.readAllBytes(fixtures.resolve(modern?"legacy.wire":"modern.wire")):delivered;
-            int before=fakeLoads;try{check(actual.resolve()!=null,"actual link reader resolves correct body");check(fakeLoads==before+1,"real resolver reaches fake external boundary once");}finally{hosted=null;}
+            int before=fakeLoads;try{check(CpmProbeLoader.resolve(actual)!=null,"actual link reader resolves correct body");check(fakeLoads==before+1,"real resolver reaches fake external boundary once");}finally{hosted=null;}
             Files.write(output.resolve(modern?"modern.wire":"legacy.wire"),body);
         });
     }
@@ -203,7 +204,7 @@ public final class CpmImportFeasibilityProbe {
             var e=new Editor();e.setUI(host(com.tom.cpl.gui.UI.class));e.skinType=SkinType.SLIM;
             for(PlayerModelParts part:PlayerModelParts.VALUES)if(part!=PlayerModelParts.CUSTOM_PART)e.elements.add(new com.tom.cpm.shared.editor.elements.ModelElement(e,com.tom.cpm.shared.editor.elements.ElementType.ROOT_PART,part));
             e.vanillaSkin=SkinType.SLIM.getSkinTexture();var skin=e.textures.get(TextureSheetType.SKIN);skin.setDefaultImg(e.vanillaSkin);skin.setImage(new Image(e.vanillaSkin));skin.provider.size=new Vec2i(64,64);skin.setEdited(false);
-            var p=new ProjectFile();p.load(fixtures.resolve(name+".cpmproject").toFile()).join();ProjectIO.loadProject(e,p);
+            var p=new ProjectFile();p.load(fixtures.resolve(name+".cpmproject").toFile()).join();CpmProbeLoader.read(e,p);
             check(e.elements.stream().flatMap(r->r.children.stream()).anyMatch(c->c.size.x==3 && c.size.y==5 && c.size.z==7 && c.pos.x==2),"independent authored geometry admitted through actual ProjectIO");
             check(e.skinType==SkinType.SLIM,"explicit type or selected preferred Slim preserved");
             if(name.equals("animation"))check(e.animations.size()==1 && e.animations.get(0).duration==1000 && e.animations.get(0).getFrames().size()==1,"actual animation is not ignored fixture");
@@ -242,9 +243,9 @@ public final class CpmImportFeasibilityProbe {
             @Override public void save(){throw forbidden("config-save");}
         };
         MinecraftObjectHolder.setCommonObject(host(MinecraftCommonAccess.class));MinecraftObjectHolder.setClientObject(host(MinecraftClientAccess.class));
-        loader=new ModelDefinitionLoader<>(p->{throw forbidden("profile-factory");},p->{throw forbidden("profile-uuid");},p->{throw forbidden("profile-name");}) {
-            @Override public InputStream load(Link l,ResourceEncoding e,ModelDefinition d){
-                if(hosted!=null){check(l.getLoader().equals("p") && l.getPath().equals("synthetic") && e==(bindingSetup?ResourceEncoding.NO_ENCODING:ResourceEncoding.BASE64),"fake response only at expected link boundary");fakeLoads++;return new ByteArrayInputStream(hosted);}
+        loader=new CpmProbeLoader<>(p->{throw forbidden("profile-factory");},p->{throw forbidden("profile-uuid");},p->{throw forbidden("profile-name");}) {
+            @Override byte[] resource(Link l,ResourceEncoding e,ModelDefinition d){
+                if(hosted!=null){check(l.getLoader().equals("p") && l.getPath().equals("synthetic") && e==(bindingSetup?ResourceEncoding.NO_ENCODING:ResourceEncoding.BASE64),"fake response only at expected link boundary");fakeLoads++;return hosted;}
                 throw forbidden("resource-load");
             }
             @Override public void putLocalResource(Link l,byte[] b){throw forbidden("cache-register");}

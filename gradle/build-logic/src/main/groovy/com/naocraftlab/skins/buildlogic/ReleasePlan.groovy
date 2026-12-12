@@ -35,15 +35,26 @@ final class ReleasePlan {
                     (plan.mode != 'local' && (plan.mode != 'backfill' || plan.existingRelease?.id == null))))) {
             throw new IllegalStateException('Invalid release plan component selection')
         }
-        StandaloneBackfill.requirePlan(plan)
+        requirePublicationScope(plan)
         plan.digest = digest
         if (plan.componentKind == 'plugin-only' && plan.mode != 'local') requireSourceBranch(plan.sourceBranch?.toString(), plan.version.toString())
         plan
     }
 
     static Map seal(Map plan) {
-        StandaloneBackfill.requirePlan(plan)
+        requirePublicationScope(plan)
         new LinkedHashMap(plan) + [digest: CatalogTools.sha256(CatalogTools.json(plan).getBytes('UTF-8'))]
+    }
+
+    private static void requirePublicationScope(Map plan) {
+        StandaloneBackfill.requirePlan(plan)
+        List<Map> targets = plan.components.findAll { it.id != 'server-plugin' }
+        PublicationSupport.requireCpmPatchScope(plan.version, targets)
+        if (plan.version == CatalogTools.CPM_PATCH_RELEASE &&
+                (targets*.id.toSet().size() != 14 || targets.size() != 14 ||
+                        plan.buildTargetIds != targets.findAll { it.build }*.id)) {
+            throw new IllegalStateException('Incorrect mod release selection')
+        }
     }
 
     static Map classify(Map desired, Map inventories, boolean recovered, boolean alreadyReleased = false) {

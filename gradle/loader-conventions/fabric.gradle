@@ -102,8 +102,18 @@ loom {
     }
 }
 
+def runVersion = providers.gradleProperty('nclskinsRunMinecraftVersion').orNull
+if (runVersion != null) {
+    List<String> requested = gradle.startParameter.taskNames
+    List<String> dedicated = ['runServer', "--args=--port ${targetSpec.development.serverPort}".toString()]
+    boolean localRun = requested in [['runClient'], ['runClientLicensed'], ['runServer'], ['classes'], dedicated]
+    if (runVersion != targetSpec.development.runMinecraftVersion || !localRun) {
+        throw new GradleException("Invalid development Minecraft runtime for ${targetSpec.id}")
+    }
+}
+
 dependencies {
-    minecraft "com.mojang:minecraft:${nclskinsCatalogTools.minecraftCompileVersion(targetSpec)}"
+    minecraft "com.mojang:minecraft:${runVersion ?: nclskinsCatalogTools.minecraftCompileVersion(targetSpec)}"
     if (dependencyConfiguration == 'modImplementation') {
         if (parchmentVersion == null) {
             throw new GradleException(

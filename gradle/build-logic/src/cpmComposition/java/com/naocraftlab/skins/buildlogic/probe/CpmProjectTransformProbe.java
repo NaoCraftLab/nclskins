@@ -15,7 +15,7 @@ public final class CpmProjectTransformProbe {
         Path output=Path.of(args[0]);String mode=args.length>1?args[1]:"present";
         try(var in=ClassLoader.getSystemResourceAsStream("nclskins.cpm.mixins.json")){
             if(in==null)throw new AssertionError("production mixin registration absent");var config=com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in)).getAsJsonObject();
-            for(String required:List.of("CpmProjectExporterInvoker","CpmProjectExporterMixin","CpmProjectTemplateMixin","CpmProjectTextureMixin"))if(!config.getAsJsonArray("client").contains(new com.google.gson.JsonPrimitive(required)))throw new AssertionError("production binding not registered: "+required);
+            for(String required:List.of("CpmProjectExporterInvoker","CpmProjectExporterMixin","CpmProjectTemplateMixin","CpmProjectAsyncTemplateMixin","CpmProjectTextureMixin"))if(!config.getAsJsonArray("client").contains(new com.google.gson.JsonPrimitive(required)))throw new AssertionError("production binding not registered: "+required);
         }
         if(mode.equals("present")&&!CpmProjectBindings.supported(Thread.currentThread().getContextClassLoader()))throw new AssertionError("original exact three binding anchors unavailable");
         MixinBootstrap.init();var phase=MixinEnvironment.class.getDeclaredMethod("gotoPhase",MixinEnvironment.Phase.class);phase.setAccessible(true);phase.invoke(null,MixinEnvironment.Phase.DEFAULT);

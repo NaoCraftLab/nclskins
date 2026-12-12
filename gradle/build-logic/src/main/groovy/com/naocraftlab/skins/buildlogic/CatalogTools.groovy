@@ -11,6 +11,7 @@ import java.security.MessageDigest
 import java.util.regex.Pattern
 
 final class CatalogTools {
+    static final String CPM_PATCH_RELEASE = '1.3.3'
     static final Set<String> REQUIRED_CAPABILITIES = [
         'gui', 'guiCapeMaterial', 'textures', 'preview', 'appearance', 'loaderScreen', 'session',
         'clientExecutor', 'filePicker', 'bundledSkin', 'currentAppearance',
@@ -27,7 +28,7 @@ final class CatalogTools {
     ] as Set
     static final Set<String> TARGET_KEYS = REQUIRED_TARGET_KEYS + ['compatibility', 'compileOnlyOptionalReferences', 'releaseStage', 'loomVersion'] as Set
     private static final Set<String> FABRIC_REFERENCE_MODS = ['fancymenu', 'waveycapes'] as Set
-    private static final Set<String> COMPILE_REFERENCE_MODS = FABRIC_REFERENCE_MODS + ['cpm', 'yet_another_config_lib_v3']
+    private static final Set<String> COMPILE_REFERENCE_MODS = FABRIC_REFERENCE_MODS + ['yet_another_config_lib_v3']
     static final Set<String> MOD_KEYS = [
             'id', 'name', 'group', 'license', 'localization', 'descriptions', 'contact', 'links', 'platforms',
             'authors', 'icon', 'iconBlur'
@@ -191,21 +192,33 @@ final class CatalogTools {
 
     static List<Map> releaseTargets(Map catalog, String version = null) {
         historicalTargets(catalog).findAll { Map target ->
-            if (!standaloneReferenceTarget(target)) return true
-            if (!StandaloneBackfill.supports(version)) return false
+            if (target.id != StandaloneBackfill.TARGET) return true
+            if (!approvedNeoForgeRelease(target, version)) return false
             Map refs = catalog.optionalDependencies
             String donor = 'neoforge-26.3'
-            if (refs.cpm.versions[donor] != 'bl0g58z6' || refs.fancymenu.versions[donor] != 'WZJI2jni' ||
+            if (StandaloneBackfill.supports(version) ? refs.cpm.versions[donor] != 'bl0g58z6' :
+                    refs.cpm.versions[target.id] != 'XcwWaV93') {
+                throw new IllegalArgumentException("${target.id}: unapproved CPM publication reference")
+            }
+            if (refs.fancymenu.versions[donor] != 'WZJI2jni' ||
                     refs.waveycapes.artifacts[donor].versionId != 'ypIJFpel' ||
                     refs.yet_another_config_lib_v3.versions[donor] != '3.9.7+26.3-neoforge') {
-                throw new IllegalArgumentException("${target.id}: standalone publication references changed")
+                throw new IllegalArgumentException("${target.id}: compile-only publication references changed")
             }
             true
         }
     }
 
     static boolean nativeUpdateEndpoint(Map target, String version) {
-        target.releaseEligible == true && (!standaloneReferenceTarget(target) || StandaloneBackfill.supports(version))
+        target.releaseEligible == true && (target.id != StandaloneBackfill.TARGET || approvedNeoForgeRelease(target, version))
+    }
+
+    private static boolean approvedNeoForgeRelease(Map target, String version) {
+        standaloneReferenceTarget(target) && (StandaloneBackfill.supports(version) || version == CPM_PATCH_RELEASE)
+    }
+
+    static List<Map> unplannedReleaseTargets(Map catalog, String version) {
+        releaseTargets(catalog, StandaloneBackfill.supports(version) ? null : version)
     }
 
     static String optionalCompileTargetId(Map catalog, Map target, String dependency) {
@@ -228,9 +241,14 @@ final class CatalogTools {
             throw new IllegalArgumentException("${target.id}: optional compile references require an admitted target and recognized mods")
         }
         Map optional = catalog.optionalDependencies as Map
-        if (standaloneReferenceTarget(target) && (optional.cpm?.artifacts?.containsKey(target.id) ||
-                optional.yet_another_config_lib_v3?.runtimeTargets?.contains(target.id))) {
+        if (standaloneReferenceTarget(target) && optional.yet_another_config_lib_v3?.runtimeTargets?.contains(target.id)) {
             throw new IllegalArgumentException("${target.id}: standalone compile references cannot have runtime inputs")
+        }
+        if (!(fabric && optional.cpm?.compileOnlyArtifacts?.containsKey(target.id)) &&
+                (!optional.cpm?.versions?.get(target.id) ||
+                !(optional.cpm?.artifacts?.get(target.id) instanceof Map) ||
+                optional.cpm.artifacts[target.id].versionId != optional.cpm.versions[target.id])) {
+            throw new IllegalArgumentException("${target.id}: exact CPM input required")
         }
         raw.each { String dependency, Object donorId ->
             if (!(donorId instanceof String) || donorId != "${target.loader.id}-26.3") {

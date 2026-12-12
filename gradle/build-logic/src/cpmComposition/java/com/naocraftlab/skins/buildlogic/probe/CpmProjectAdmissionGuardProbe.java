@@ -68,7 +68,12 @@ public final class CpmProjectAdmissionGuardProbe {
             try {
                 check(CpmProjectBindings.supported(resources) == healthy, "Independent compiler binding challenge");
                 var plugin = new CpmMixinPlugin();
-                for (String mixin : new String[]{"CpmProjectTemplateMixin", "CpmProjectExporterMixin", "CpmProjectExporterInvoker"}) {
+                boolean async = com.tom.cpm.shared.editor.template.EditorTemplate.class.getMethod("load",
+                        com.tom.cpm.shared.editor.Editor.class, com.tom.cpm.shared.editor.project.JsonMap.class)
+                        .getReturnType() == java.util.concurrent.CompletableFuture.class;
+                check(!plugin.shouldApplyMixin("unused", async ? "CpmProjectTemplateMixin" : "CpmProjectAsyncTemplateMixin"),
+                        "Unmatched template ABI stays inactive");
+                for (String mixin : new String[]{async ? "CpmProjectAsyncTemplateMixin" : "CpmProjectTemplateMixin", "CpmProjectExporterMixin", "CpmProjectExporterInvoker"}) {
                     check(plugin.shouldApplyMixin("unused", "com.naocraftlab.skins.compat.cpm.mixin." + mixin) == healthy,
                             "Plugin isolates project mixin " + mixin);
                 }

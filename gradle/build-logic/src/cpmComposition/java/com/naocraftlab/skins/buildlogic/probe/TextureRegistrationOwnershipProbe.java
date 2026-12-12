@@ -20,6 +20,9 @@ public final class TextureRegistrationOwnershipProbe {
     private static final String SELF = TextureRegistrationOwnershipProbe.class.getName().replace('.', '/');
     private static final Queue<Runnable> IO = new ArrayDeque<>();
     private static final Queue<Runnable> CLIENT = new ArrayDeque<>();
+    private static int creations;
+    private static Object creationHook;
+    private static Runnable afterCreation;
     private static Client client;
     private static boolean provider;
     private static final List<Image> images = new ArrayList<>();
@@ -84,7 +87,14 @@ public final class TextureRegistrationOwnershipProbe {
             ClassNode hook = node(PRODUCT + "mixin/TextureManagerRegistrationMixin");
             verifyBinding(hook, "nclskins$publishRegisteredSkin",
                     "register(Lnet/minecraft/resources/Identifier;Lnet/minecraft/client/renderer/texture/AbstractTexture;)V");
-            if (args.length > 0) bypassImageOwner(hook);
+            if (Arrays.asList(args).contains("missing-admission")) bypassImageOwner(hook);
+            verifyCreationSite();
+            ClassNode creation = node(PRODUCT + "mixin/DynamicTextureRegistrationMixin");
+            if (Arrays.asList(args).contains("missing-creation")) bypassAdmission(creation, "nclskins$createOwned", "isCurrent");
+            creation.access = Opcodes.ACC_PUBLIC;
+            creation.methods.stream().filter(m -> m.name.equals("<init>")).forEach(m -> m.access = Opcodes.ACC_PUBLIC);
+            names.put(creation.name, SELF + "$LinkedCreation");
+            definitions.put((SELF + "$LinkedCreation").replace('/', '.'), remap(creation, names));
             merge(manager, hook, names);
             definitions.put(managerName.replace('/', '.'), remap(manager, names));
         }
@@ -98,10 +108,16 @@ public final class TextureRegistrationOwnershipProbe {
         Class<?> registry = loader.loadClass(names.get(PRODUCT + "IdentifierTextureRegistry").replace('/', '.'));
         Manager manager = provider ? new Manager() : (Manager) loader.loadClass(managerName.replace('/', '.')).getConstructor().newInstance();
         client = new Client(manager);
+        if (!provider) creationHook = loader.loadClass((SELF + "$LinkedCreation").replace('/', '.')).getConstructor().newInstance();
         List<String> modes = args.length == 0 ? List.of("normal", "retired-before-io", "retired-before-client", "foreign")
                 : List.of("retired-before-client");
+        if (!provider) {
+            modes = args.length == 0 ? List.of("normal", "retired-before-io", "retired-before-client", "retired-before-register", "foreign")
+                    : List.of(args[0].equals("missing-creation") ? "retired-before-client" : "retired-before-register");
+        }
         for (String mode : modes) {
             int imageStart = images.size();
+            int beforeCreate = creations;
             int releases = manager.releases, registrations = manager.registrations;
             Object owner = registry.getConstructor().newInstance();
             byte[] png = png();
@@ -116,8 +132,15 @@ public final class TextureRegistrationOwnershipProbe {
                 check(!CLIENT.isEmpty(), "download completion queues client callback separately");
             }
             if (mode.equals("retired-before-client")) registry.getMethod("close").invoke(owner);
+            if (mode.equals("retired-before-register")) afterCreation = () -> {
+                try { registry.getMethod("close").invoke(owner); }
+                catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+            };
             drain(CLIENT);
+            check(afterCreation == null, "retirement between creation and register must run");
             boolean retired = mode.startsWith("retired");
+            if (!provider) check(creations == beforeCreate + (retired && !mode.equals("retired-before-register") ? 0 : 1),
+                    "only current images may create native textures: " + mode);
             if (retired) {
                 check(manager.registrations == registrations, "retired download must not restore native registration: " + mode);
                 check(!manager.byPath.containsKey(new Id(path)), "retired registration remains absent");
@@ -130,7 +153,10 @@ public final class TextureRegistrationOwnershipProbe {
                 if (mode.equals("foreign")) {
                     foreign = provider ? new External(new Resources()) : new Dynamic(() -> "foreign", new Image());
                     if (provider) manager.registerProvider(new Id(path), (Provider<?, ?>) foreign);
-                    else manager.register(new Id(path), (Texture) foreign);
+                    else {
+                        check(creations == beforeCreate + 2, "unbound image creates a texture once");
+                        manager.register(new Id(path), (Texture) foreign);
+                    }
                 }
                 registry.getMethod("close").invoke(owner);
                 registry.getMethod("close").invoke(owner);
@@ -154,17 +180,47 @@ public final class TextureRegistrationOwnershipProbe {
             check(NativePlayerSkinLifecycle.registration(path).isEmpty(), "real lifecycle retired without revival");
             System.out.println("Texture registration " + (provider ? "provider" : "dynamic") + " " + mode + " PASS");
         }
+        if (args.length == 0 && !provider) {
+            try {
+                main(new String[]{"missing-creation"});
+                throw new AssertionError("missing creation predicate was accepted");
+            } catch (AssertionError expected) {
+                check(expected.getMessage().equals("only current images may create native textures: retired-before-client"),
+                        "creation sensitivity must fail before registration: " + expected);
+                check(IO.isEmpty() && CLIENT.isEmpty(), "creation sensitivity lanes settle");
+                System.out.println("Texture creation admission sensitivity rejected");
+            }
+        }
         if (args.length == 0) {
             try {
                 main(new String[]{"missing-admission"});
                 throw new AssertionError("missing admission mutant was accepted");
             } catch (AssertionError expected) {
-                check(expected.getMessage().equals("retired download must not restore native registration: retired-before-client"),
+                check(expected.getMessage().equals("retired download must not restore native registration: " + (provider ? "retired-before-client" : "retired-before-register")),
                         "sensitivity rejects the intended registration side effect, not setup or another guarantee: " + expected);
                 check(IO.isEmpty() && CLIENT.isEmpty(), "sensitivity lanes settle");
                 System.out.println("Texture registration missing-admission sensitivity rejected by late-registration assertion");
             }
         }
+    }
+
+    private static void verifyCreationSite() throws Exception {
+        ClassNode texture = node(NATIVE + "DynamicTexture");
+        MethodNode ctor = texture.methods.stream().filter(m -> m.name.equals("<init>") && m.desc.equals(
+                "(Ljava/util/function/Supplier;Lcom/mojang/blaze3d/platform/NativeImage;)V")).findFirst().orElseThrow();
+        int calls = 0;
+        boolean stored = false;
+        for (AbstractInsnNode insn : ctor.instructions) {
+            if (insn instanceof FieldInsnNode field && field.getOpcode() == Opcodes.PUTFIELD
+                    && field.owner.equals(texture.name) && field.name.equals("pixels")
+                    && field.desc.equals("Lcom/mojang/blaze3d/platform/NativeImage;")) stored = true;
+            if (insn instanceof MethodInsnNode call && call.owner.equals(texture.name) && call.name.equals("createTexture")
+                    && call.desc.equals("(Ljava/util/function/Supplier;)V")) {
+                check(stored, "native pixels must be available before GPU creation");
+                calls++;
+            }
+        }
+        check(calls == 1, "one native texture creation point");
     }
 
     private static byte[] png() throws Exception {
@@ -256,7 +312,18 @@ public final class TextureRegistrationOwnershipProbe {
     public static class Texture implements AutoCloseable { public int closes; public void close() { closes++; } }
     public static class Dynamic extends Texture {
         private final Image image;
-        public Dynamic(Supplier<String> name, Image image) { this.image = image;  }
+        public Dynamic(Supplier<String> name, Image image) {
+            this.image = image;
+            Operation<Void> create = args -> {
+                check(args[0] == this && args[1] == name, "constructor preserves receiver and label");
+                creations++;
+                Runnable action = afterCreation;
+                afterCreation = null;
+                if (action != null) action.run();
+                return null;
+            };
+            invoke(creationHook, "nclskins$createOwned", new Object[]{this, name, create}, create);
+        }
         public Image getPixels() { return image; }
         @Override public void close() { super.close(); image.close(); }
     }

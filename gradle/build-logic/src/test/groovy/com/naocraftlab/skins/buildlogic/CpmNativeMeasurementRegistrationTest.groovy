@@ -162,8 +162,8 @@ final class CpmNativeMeasurementRegistrationTest {
             assertEquals(upstreamUnavailable, target.metadata.mixins.contains('nclskins.preview-fit-builder-format.mixins.json'))
             assertEquals(!upstreamUnavailable, project.tasks.findByName('verifyCpmNativeMeasurement') != null)
             def integration = project.tasks.findByName('verifyCpmIntegration')
-            assertEquals(!upstreamUnavailable, integration != null)
-            if (integration != null) assertTrue(integration.nativeBodyProof.isPresent())
+            assertNotNull(integration, target.id)
+            assertEquals(!upstreamUnavailable, integration.nativeBodyProof.isPresent(), target.id)
         }
     }
 

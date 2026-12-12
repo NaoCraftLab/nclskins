@@ -34,6 +34,13 @@ abstract class VerifyCpmIntegrationTask extends DefaultTask {
         sources.findAll { stringProfileId || !stringOnly.contains(it.name) }
     }
 
+    static File probeLoader(File probe, File cpm) {
+        String links = new ZipFile(cpm).withCloseable { zip ->
+            zip.getEntry('com/tom/cpm/shared/editor/project/ProjectReader.class') ? 'asynchronous-links' : 'synchronous-links'
+        }
+        new File(probe, "fixtures/${links}/java/com/naocraftlab/skins/buildlogic/probe/CpmProbeLoader.java")
+    }
+
     static boolean declaresExtendableClass(String accessRules, String owner) {
         accessRules.readLines().any { line ->
             List<String> tokens = line.tokenize()
@@ -84,10 +91,6 @@ abstract class VerifyCpmIntegrationTask extends DefaultTask {
         File probe = probeDirectory.get().asFile
         List<File> sources = selectProbeSources(project.fileTree(new File(probe, 'java'))
                 .matching { include '**/*.java' }.files.sort { it.path }, stringUserProfileId.getOrElse(false))
-        String libraries = probeClasspath.asPath + File.pathSeparator + resolutionClasspath.asPath
-        int result = ToolProvider.systemJavaCompiler.run(null, System.out, System.err,
-                (['--release', '17', '-classpath', libraries, '-d', compiled.path] + sources*.path) as String[])
-        if (result != 0) throw new IllegalStateException('CPM Mixin probe compilation failed')
         List<File> inputs = resolutionClasspath.files.findAll { it.exists() }.toList()
         List<File> cpm = inputs.findAll { File file ->
             file.isFile() && file.name.endsWith('.jar') && new ZipFile(file).withCloseable { zip ->
@@ -95,6 +98,14 @@ abstract class VerifyCpmIntegrationTask extends DefaultTask {
             }
         }
         if (cpm.size() != 1) throw new IllegalStateException('Expected one pinned CPM compile API')
+        sources.add(probeLoader(probe, cpm.first()))
+        if (inputs.any { it.isDirectory() && new File(it, 'nclskins.preview-fit-builder-format.mixins.json').isFile() }) {
+            sources.add(new File(probe, 'fixtures/builder-format/java/com/naocraftlab/skins/buildlogic/probe/CpmDirectBodyCapture.java'))
+        }
+        String libraries = probeClasspath.asPath + File.pathSeparator + resolutionClasspath.asPath
+        int result = ToolProvider.systemJavaCompiler.run(null, System.out, System.err,
+                (['--release', '17', '-classpath', libraries, '-d', compiled.path] + sources*.path) as String[])
+        if (result != 0) throw new IllegalStateException('CPM Mixin probe compilation failed')
         submissionCapture = inputs.any { File input ->
             if (input.isDirectory()) return new File(input, 'com/naocraftlab/skins/compat/client/identifier/submission/SubmissionPreviewRenderer.class').isFile()
             input.name.endsWith('.jar') && new ZipFile(input).withCloseable { zip ->
@@ -161,7 +172,7 @@ abstract class VerifyCpmIntegrationTask extends DefaultTask {
         new File(work, 'project-binding.json').text = groovy.json.JsonOutput.toJson([
                 required: true, package: 'com.naocraftlab.skins.compat.cpm.mixin',
                 plugin: 'com.naocraftlab.skins.compat.cpm.CpmMixinPlugin', compatibilityLevel: 'JAVA_17',
-                client: ['CpmProjectExporterInvoker', 'CpmProjectExporterMixin', 'CpmProjectTemplateMixin', 'CpmProjectTextureMixin'],
+                client: ['CpmProjectExporterInvoker', 'CpmProjectExporterMixin', 'CpmProjectTemplateMixin', 'CpmProjectAsyncTemplateMixin', 'CpmProjectTextureMixin'],
                 injectors: [defaultRequire: 1]])
         runProbe(work, 'project-binding-transform', hostClasspath, 'CpmProjectTransformProbe', [projectTransforms.absolutePath])
         File defaultsHost = new File(work, 'project-defaults-host'); defaultsHost.mkdirs()
@@ -302,11 +313,15 @@ abstract class VerifyCpmIntegrationTask extends DefaultTask {
         new File(work, 'preview-resource-binding.json').text = groovy.json.JsonOutput.toJson([
                 required: true, package: 'com.naocraftlab.skins.compat.cpm.mixin',
                 plugin: 'com.naocraftlab.skins.compat.cpm.CpmMixinPlugin', compatibilityLevel: 'JAVA_17',
-                client: ['CpmAnimatedTextureMixin', 'CpmDefinitionResourceMixin'], injectors: [defaultRequire: 1]])
+                client: ['CpmAnimatedTextureMixin', 'CpmDefinitionResourceMixin', 'CpmResolutionMixin'], injectors: [defaultRequire: 1]])
         runProbe(work, 'preview-resource-transform', hostClasspath, 'CpmPreviewResourceTransformProbe',
                 [previewResourceTransforms.absolutePath])
         runProbe(work, 'preview-resource-server', hostClasspath, 'CpmPreviewResourceTransformProbe',
                 [previewResourceTransforms.absolutePath, 'server'])
+        for (String mutation : ['missing', 'duplicate']) {
+            runProbe(work, 'preview-resource-' + mutation, hostClasspath, 'CpmPreviewResourceTransformProbe',
+                    [new File(work, mutation).absolutePath, mutation])
+        }
         for (String mode : ['hidden', 'copy', 'copy-position', 'mapped-null', 'animated', 'legacy-null', 'legacy-animated',
                             'visible', 'visible-anchor', 'cape-hidden', 'cape-visible', 'default', 'retexture', 'empty-root', 'unused-sheet', 'body-only', 'unknown',
                             'rootless-sheet', 'cape-rootless-sheet', 'left-sheet', 'right-sheet', 'pack', 'null-part', 'memo-owned', 'memo-world']) {

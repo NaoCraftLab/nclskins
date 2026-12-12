@@ -49,7 +49,7 @@ public final class CpmProjectDefaultsProbe {
         var checksum = new ChecksumInputStream(new ByteArrayInputStream(payload, 1, payload.length - 1)); var reader = new IOHelper(checksum);
         ModelPartDefinition definition = null;
         while (true) {
-            var part = reader.readObjectBlock(ModelPartType.VALUES, (kind, in) -> kind.getFactory().create(in, null));
+            var part = reader.readObjectBlock(ModelPartType.VALUES, (kind, in) -> kind.getFactory().create(in, new CpmReadDefinition()));
             if (part instanceof ModelPartEnd) break;
             if (part instanceof ModelPartDefinition value) definition = value;
         }

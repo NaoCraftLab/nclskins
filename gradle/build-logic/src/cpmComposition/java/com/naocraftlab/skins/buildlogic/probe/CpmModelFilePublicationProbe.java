@@ -78,7 +78,7 @@ public final class CpmModelFilePublicationProbe {
         check(wire.read() == 83, "Independent native wire header");
         var checksum = new ChecksumInputStream(wire);
         Object result;
-        try { result = load.invoke(link, new IOHelper(checksum), null); }
+        try { result = load.invoke(link, new IOHelper(checksum), new CpmReadDefinition()); }
         catch (java.lang.reflect.InvocationTargetException failure) {
             if (failure.getCause() instanceof IOException io) throw io;
             throw failure;
@@ -110,7 +110,7 @@ public final class CpmModelFilePublicationProbe {
         var reader = new IOHelper(stream);
         ModelPartLink found = null;
         while (true) {
-            var part = reader.readObjectBlock(ModelPartType.VALUES, (kind, block) -> kind.getFactory().create(block, null));
+            var part = reader.readObjectBlock(ModelPartType.VALUES, (kind, block) -> kind.getFactory().create(block, new CpmReadDefinition()));
             if (part instanceof ModelPartLink link) {
                 check(found == null, "Expected exactly one publication link");
                 found = link;
@@ -498,7 +498,7 @@ public final class CpmModelFilePublicationProbe {
                         var reader = new IOHelper(stream);
                         ModelPartLink link = null;
                         while (true) {
-                            var part = reader.readObjectBlock(ModelPartType.VALUES,(kind,block)->kind.getFactory().create(block,null));
+                            var part = reader.readObjectBlock(ModelPartType.VALUES,(kind,block)->kind.getFactory().create(block,new CpmReadDefinition()));
                             if (part instanceof ModelPartLink found) link = found;
                             if (part instanceof ModelPartEnd) break;
                         }

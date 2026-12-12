@@ -7,6 +7,29 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 
 final class PublicationSupport {
+    static void requireCpmPatchScope(Object version, List<Map> targets) {
+        if (StandaloneBackfill.supports(version)) return
+        List<Map> matches = targets.findAll { it.id == StandaloneBackfill.TARGET }
+        if (version != CatalogTools.CPM_PATCH_RELEASE) {
+            if (matches) throw new IllegalStateException('Unapproved NeoForge 26.4 release')
+            return
+        }
+        List<Map> fabric = targets.findAll { it.id == 'fabric-26.4' }
+        if (fabric.size() != 1 || fabric.first().versionNumber != version || !validPublicationGameVersions(fabric.first())) {
+            throw new IllegalStateException('Invalid Fabric 26.4 CPM publication')
+        }
+        Map target = matches.size() == 1 ? matches.first() : null
+        if (target?.versionNumber != version || target.loader != 'neoforge' || target.gameVersions != ['26.4'] ||
+                target.releaseNotes != null || target.platforms != null ||
+                target.dependencies?.modrinth?.toSorted { it.projectId } != [
+                        [projectId: 'bTTf2DEw', type: 'optional'], [projectId: 'h1E7sQNL', type: 'optional']] ||
+                target.dependencies?.curseforge?.toSorted { it.projectId } != [
+                        [projectId: 439870, slug: 'custom-player-models', type: 'optional'],
+                        [projectId: 560832, slug: 'sqlite-jdbc', type: 'optional']]) {
+            throw new IllegalStateException('Invalid NeoForge 26.4 CPM publication')
+        }
+    }
+
     static Map loadManifest(File bundleDirectory) {
         File manifestFile = new File(bundleDirectory, 'release-manifest.json')
         if (!manifestFile.isFile() || java.nio.file.Files.isSymbolicLink(manifestFile.toPath())) {
@@ -118,6 +141,7 @@ final class PublicationSupport {
         if (targetIds != (manifest.selectedTargetIds as List).collect { it.toString() } as Set) {
             throw new IllegalStateException('selected target IDs differ from publication targets')
         }
+        requireCpmPatchScope(manifest.version, manifest.targets)
         validateServerPlugin(manifest, assets)
         if (manifest.releasePlanDigest != null) {
             Map plan = ReleasePlan.load(new File(bundleDirectory, 'release-plan.json'))
@@ -178,6 +202,10 @@ final class PublicationSupport {
 
     static boolean validPublicationGameVersions(Map target) {
         if (!(target.gameVersions instanceof List) || (target.gameVersions as List).isEmpty()) return false
+        if (target.id == 'fabric-26.4' && target.versionNumber == CatalogTools.CPM_PATCH_RELEASE) {
+            return target.loader == 'fabric' && target.minecraftVersion == '26.4' && target.gameVersions == ['26.4'] &&
+                    !target.containsKey('releaseStage') && !target.containsKey('runtimeVersion')
+        }
         if (!target.containsKey('releaseStage') && !target.containsKey('runtimeVersion')) {
             return (target.gameVersions as List).first() == target.minecraftVersion
         }

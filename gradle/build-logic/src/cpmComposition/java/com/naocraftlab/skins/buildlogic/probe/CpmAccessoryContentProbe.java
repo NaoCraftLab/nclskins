@@ -95,7 +95,7 @@ public final class CpmAccessoryContentProbe {
             }
             definition.setParts(parts);
             try {
-                definition.resolveAll();
+                CpmBehaviorProbe.resolve(definition, () -> {});
                 check(definition.doRender() && definition.getError() == null, "real SDK producer resolved");
                 verifyDependencies(parts, definition, mode);
                 if (mode.equals("null-part")) ((com.naocraftlab.skins.compat.cpm.mixin.CpmResolvedPartsAccessor) definition).nclskins$resolvedParts().add(null);
@@ -149,7 +149,7 @@ public final class CpmAccessoryContentProbe {
                     check(((CpmPlayerAccess) player).nclskins$accessorySource() == source, "actual entrypoint bound source");
                     check((((CpmPlayerAccess) player).nclskins$source() == null) == mode.equals("memo-world"), "world binding preserves ordinary privileges");
                     var replacement = new ModelDefinition(MinecraftClientAccess.get().getDefinitionLoader(), player);
-                    replacement.setParts(parts); replacement.resolveAll();
+                    replacement.setParts(parts); CpmBehaviorProbe.resolve(replacement, () -> {});
                     check(replacement.doRender(), "replacement is genuinely ready");
                     player.setModelDefinition(CompletableFuture.completedFuture(replacement), false);
                     player.getModelDefinition();
@@ -182,7 +182,7 @@ public final class CpmAccessoryContentProbe {
         root.scale = root.meshScale = new Vec3f(1,1,1);
         var definition = new ModelDefinition(MinecraftClientAccess.get().getDefinitionLoader(), player);
         definition.setParts(List.of(new ModelPartCubes(List.of(root)), new ModelPartRoot(10, RootModelType.ELYTRA_LEFT)));
-        definition.resolveAll();
+        CpmBehaviorProbe.resolve(definition, () -> {});
         check(definition.doRender() && definition.getError() == null, "lifetime control has genuine ready definition");
         player.setModelDefinition(CompletableFuture.completedFuture(definition), false);
         return definition;
@@ -357,7 +357,7 @@ public final class CpmAccessoryContentProbe {
                         "cleanup preserves terminal prior binding without acquiring current source");
                 clear(oldPlayer, "late cleaned world query cannot restore old memo");
                 changedDefinition = new ModelDefinition(MinecraftClientAccess.get().getDefinitionLoader(), freshPlayer);
-                changedDefinition.setParts(List.of()); changedDefinition.resolveAll();
+                changedDefinition.setParts(List.of()); CpmBehaviorProbe.resolve(changedDefinition, () -> {});
                 check(changedDefinition.doRender(), "changed genuine definition ready");
                 freshPlayer.setModelDefinition(CompletableFuture.completedFuture(changedDefinition), false);
                 freshPlayer.getModelDefinition();
@@ -366,6 +366,7 @@ public final class CpmAccessoryContentProbe {
                         && (Long) field(current, "observer") == authority
                         && (Long) field(freshPlayer, "nclskins$modelRevision") > freshRevision,
                         "legitimate observer still publishes changed definition after old late query");
+                if (!completed) check(oldDefinition.doRender(), "old cleanup stays queued during successor resolution");
                 drainGameQueue();
                 check(!oldDefinition.doRender(), "pending genuine definition cleanup eventually completes");
                 System.out.println("PASS cleanup boundary=" + boundary + " completed=" + completed);

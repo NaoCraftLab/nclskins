@@ -37,7 +37,7 @@ public final class CpmProjectDependencyProbe {
         try (var checksum = new com.tom.cpm.shared.io.ChecksumOutputStream(bytes)) {
             var writer = new com.tom.cpm.shared.io.IOHelper(checksum);
             while (true) {
-                var part = reader.readObjectBlock(com.tom.cpm.shared.parts.ModelPartType.VALUES, (kind, data) -> kind.getFactory().create(data, null));
+                var part = reader.readObjectBlock(com.tom.cpm.shared.parts.ModelPartType.VALUES, (kind, data) -> kind.getFactory().create(data, new CpmReadDefinition()));
                 if (part == null) continue;
                 writer.writeObjectBlock(part instanceof com.tom.cpm.shared.parts.ModelPartSkinType
                         ? new com.tom.cpm.shared.parts.ModelPartSkinType(type) : part);

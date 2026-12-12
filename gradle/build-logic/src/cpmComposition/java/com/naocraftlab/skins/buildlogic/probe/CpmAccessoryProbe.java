@@ -68,7 +68,7 @@ public final class CpmAccessoryProbe {
                 Image image;
                 try (var input = new java.io.FileInputStream(new File(fixtures, "accessory-" + variant + ".png"))) { image = Image.loadFrom(input); }
                 var definition = loader.loadModel(image, player);
-                definition.resolveAll();
+                CpmBehaviorProbe.resolve(definition);
                 check(definition.getError() == null && definition.doRender(), "fixture resolved");
                 Object geometry = definition.getModelElementFor(PlayerModelParts.BODY);
                 Object animations = definition.getAnimations();
@@ -147,7 +147,7 @@ public final class CpmAccessoryProbe {
         try (var input = new java.io.FileInputStream(new File(fixtures, "accessory-geometry-sheet.png"))) {
             definition = loader.loadModel(Image.loadFrom(input), player);
         }
-        definition.resolveAll();
+        CpmBehaviorProbe.resolve(definition);
         player.setModelDefinition(CompletableFuture.completedFuture(definition), true);
         check(CpmIntegration.source(player) == null && !(definition instanceof OwnedCpmDefinition),
                 "remote definition predates effective source registration");
@@ -243,8 +243,8 @@ public final class CpmAccessoryProbe {
         ((CpmPlayerAccess) playerB).nclskins$source(second);
         Image image;
         try (var input = new java.io.FileInputStream(new File(fixtures, "accessory-geometry-sheet.png"))) { image = Image.loadFrom(input); }
-        var a = loader.loadModel(image, playerA); a.resolveAll();
-        var b = loader.loadModel(image, playerB); b.resolveAll();
+        var a = loader.loadModel(image, playerA); CpmBehaviorProbe.resolve(a);
+        var b = loader.loadModel(image, playerB); CpmBehaviorProbe.resolve(b);
         playerA.setModelDefinition(CompletableFuture.completedFuture(a), false); playerA.getModelDefinition();
         playerB.setModelDefinition(CompletableFuture.completedFuture(b), false); playerB.getModelDefinition();
         var nativeAppearance = new PreviewRenderer.PreviewAppearance(new TextureRegistry.TextureHandle(first.location(), 64, 64),
@@ -252,7 +252,7 @@ public final class CpmAccessoryProbe {
         try (var frame = CpmFrame.open(nativeAppearance)) {
             check(CpmFrame.accepts((OwnedCpmDefinition) a), "first draft binds");
             check(CpmIntegration.accessories(playerA, a), "explicit native inspection");
-            var replacement = loader.loadModel(image, playerA); replacement.resolveAll();
+            var replacement = loader.loadModel(image, playerA); CpmBehaviorProbe.resolve(replacement);
             playerA.setModelDefinition(CompletableFuture.completedFuture(replacement), false); playerA.getModelDefinition();
             check(a.doRender() && !CpmIntegration.accessories(playerA, a), "old resolved definition cannot draw after model replacement");
             check(CpmIntegration.accessories(playerA, replacement), "current replacement can draw in the same source scope");

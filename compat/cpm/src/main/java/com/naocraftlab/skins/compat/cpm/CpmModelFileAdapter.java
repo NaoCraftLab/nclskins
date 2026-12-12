@@ -4,6 +4,10 @@ import com.naocraftlab.skins.client.CpmModelFileConversion;
 import com.naocraftlab.skins.client.SkinModel;
 import com.tom.cpl.util.Image;
 import com.tom.cpm.shared.MinecraftClientAccess;
+import com.tom.cpm.shared.config.ConfigKeys;
+import com.tom.cpm.shared.config.PlayerSpecificConfigKey;
+import com.tom.cpm.shared.definition.ModelDefinition;
+import com.tom.cpm.shared.definition.SafetyException;
 import com.tom.cpm.shared.editor.Exporter;
 import com.tom.cpm.shared.io.ModelFile;
 import com.tom.cpm.shared.model.SkinType;
@@ -54,6 +58,7 @@ public final class CpmModelFileAdapter implements CpmModelFileConversion.Depende
             Metadata metadata;
             byte[] data = file.getDataBlock().clone();
             try { metadata = metadata(data, file); }
+            catch (SafetyException blocked) { throw new Failure(Reason.MODEL_UNSUPPORTED); }
             catch (IOException failure) { throw new Failure(Reason.INVALID_MODEL); }
             var handle = new Handle(this, file, metadata.variant(), null, metadata.ownedSkin(), data);
             handle.metadata = metadata;
@@ -157,6 +162,16 @@ public final class CpmModelFileAdapter implements CpmModelFileConversion.Depende
         public void onGuiException(String message, Throwable failure, boolean fatal) { throw new UnsupportedOperationException(); }
     }
 
+    private static final class MetadataDefinition extends ModelDefinition {
+        @Override public <V> void check(PlayerSpecificConfigKey<V> key, V value, SafetyException.BlockReason reason) {
+            if ((key != ConfigKeys.MAX_CUBE_COUNT && key != ConfigKeys.MAX_TEX_SHEET_SIZE)
+                    || !(value instanceof Integer size) || size < 0
+                    || !(key.getValueFor(null) instanceof Integer maximum) || size > maximum) {
+                throw new SafetyException(reason);
+            }
+        }
+    }
+
     @SuppressWarnings("deprecation")
     private static Metadata metadata(byte[] data, ModelFile file) throws IOException, Failure {
         if (!(file instanceof com.naocraftlab.skins.compat.cpm.mixin.CpmModelFileBackupAccessor backup))
@@ -185,7 +200,8 @@ public final class CpmModelFileAdapter implements CpmModelFileConversion.Depende
                 if (type == com.tom.cpm.shared.parts.ModelPartType.DEFINITION
                         || type == com.tom.cpm.shared.parts.ModelPartType.SKIN
                         || type == com.tom.cpm.shared.parts.ModelPartType.TEXTURE) {
-                    var part = type.getFactory().create(block, null);
+                    var part = type.getFactory().create(block, type == com.tom.cpm.shared.parts.ModelPartType.DEFINITION
+                            ? new MetadataDefinition() : null);
                     ownedSkin[0] |= ownedSkin(part);
                     Reason nested = nestedPortability(part);
                     if (nested != null) portability[0] = nested;
@@ -360,14 +376,14 @@ public final class CpmModelFileAdapter implements CpmModelFileConversion.Depende
         var checksum = new com.tom.cpm.shared.io.ChecksumInputStream(input);
         var reader = new com.tom.cpm.shared.io.IOHelper(checksum);
         var result = kind == com.tom.cpm.shared.parts.ModelPartType.DEFINITION_LINK
-                ? new com.tom.cpm.shared.parts.ModelPartDefinition(reader, null) : new PackageReader().read(reader);
+                ? new com.tom.cpm.shared.parts.ModelPartDefinition(reader, new MetadataDefinition()) : new PackageReader().read(reader);
         checksum.checkSum();
         return result;
     }
 
     private static final class PackageReader extends com.tom.cpm.shared.parts.ModelPartCollection.PackageLink {
         private PackageReader() throws IOException { super(packageLinkInput(), null); }
-        private com.tom.cpm.shared.parts.IModelPart read(com.tom.cpm.shared.io.IOHelper reader) throws IOException { return super.load(reader, null); }
+        private com.tom.cpm.shared.parts.IModelPart read(com.tom.cpm.shared.io.IOHelper reader) throws IOException { return super.load(reader, new MetadataDefinition()); }
         private static com.tom.cpm.shared.io.IOHelper packageLinkInput() throws IOException {
             var writer = new com.tom.cpm.shared.io.IOHelper();
             new com.tom.cpm.shared.definition.Link("p:synthetic").write(writer);

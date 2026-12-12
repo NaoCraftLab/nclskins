@@ -37,10 +37,21 @@ final class BuildLogicTest {
             def task = project.tasks.create('measurement', VerifyCpmNativeMeasurementTask)
             File probe = new File(repository, 'gradle/build-logic/src/cpmComposition')
             def all = project.fileTree(new File(probe, 'java')).matching { include '**/*.java' }.files.toList().sort { it.path }
-            def selected = task.commonProbeSources(probe)
-            assertEquals(VerifyCpmIntegrationTask.selectProbeSources(all, false), selected)
-            assertEquals(3, all.size() - selected.size())
-            assertTrue(selected.any { it.name == 'CpmSessionPublicationProbe.java' })
+            ['synchronous-links', 'asynchronous-links'].each { links ->
+                File cpm = new File(work, links + '.jar')
+                new ZipOutputStream(cpm.newOutputStream()).withCloseable { zip ->
+                    if (links == 'asynchronous-links') {
+                        zip.putNextEntry(new ZipEntry('com/tom/cpm/shared/editor/project/ProjectReader.class'))
+                        zip.closeEntry()
+                    }
+                }
+                def selected = task.commonProbeSources(probe, cpm)
+                File loader = new File(probe, "fixtures/${links}/java/com/naocraftlab/skins/buildlogic/probe/CpmProbeLoader.java")
+                assertTrue(loader.isFile())
+                assertEquals(VerifyCpmIntegrationTask.selectProbeSources(all, false) + [loader], selected)
+                assertEquals(3, all.size() - selected.init().size())
+                assertTrue(selected.any { it.name == 'CpmSessionPublicationProbe.java' })
+            }
         } finally { work.deleteDir() }
     }
     @Test
@@ -415,7 +426,7 @@ public final class TmpProbe {
                         sqlite_jdbc              : catalog.optionalDependencies.sqlite_jdbc.predicates.fabric,
                         yet_another_config_lib_v3: CatalogTools.optionalDependencyPredicate(catalog, target, 'yet_another_config_lib_v3')
                 ]
-                if (target.id != 'fabric-26.4') expectedSuggestions.cpm = '*'
+                expectedSuggestions.cpm = '*'
                 assertEquals(expectedSuggestions, metadata.suggests)
                 assertFalse(metadata.depends.containsKey('cpm'))
                 assertTrue(metadata.mixins.any { it == 'nclskins.cpm.mixins.json' || it.config == 'nclskins.cpm.mixins.json' })
@@ -552,10 +563,12 @@ public final class TmpProbe {
                 IdeaRunConfigurations.RUN_KINDS.size() +
                 catalog.serverPluginTopologies.size(), taskNames.size())
         List<String> configurationNames = IdeaRunConfigurations.orderedConfigurationNames(catalog)
-        assertEquals(89, configurationNames.size())
-        assertEquals(89, configurationNames.toSet().size())
+        assertEquals(91, configurationNames.size())
+        assertEquals(91, configurationNames.toSet().size())
+        assertFalse(configurationNames.contains('26.4:bungeecord:paper:runProxy'))
         assertTrue(configurationNames.containsAll([
                 '26.3:paper:runServer', '26.3:folia:runServer',
+                '26.4:paper:runServer', '26.4:velocity:paper:runProxy',
                 '26.4:fabric:runClient', '26.4:fabric:runClientLicensed', '26.4:fabric:runServer',
                 '26.4:neoforge:runClient', '26.4:neoforge:runClientLicensed', '26.4:neoforge:runServer'
         ]))
@@ -707,6 +720,10 @@ public final class TmpProbe {
             assertEquals(TargetRuntime.wrapper(repository, catalog, target).absolutePath, licensed.first())
             List<String> server = TargetRunTask.command(repository, catalog, target, 'Server', true)
             assertTrue(server.contains('runServer'))
+            [client, licensed, server].each { List<String> command ->
+                assertEquals(target.id == 'fabric-26.4' ? ['-PnclskinsRunMinecraftVersion=26.4'] : [],
+                        command.findAll { it.startsWith('-PnclskinsRunMinecraftVersion=') })
+            }
             int port = target.development.serverPort as int
             if (target.loader.id == 'neoforge') assertTrue(server.contains("-PnclskinsServerPort=${port}".toString()))
             else assertTrue(server.contains("--args=--port ${port}".toString()))

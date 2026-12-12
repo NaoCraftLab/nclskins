@@ -13,7 +13,7 @@ class OptionalCompileReferenceTest {
     @Test
     void actualCpmConventionKeepsTheExactReferenceOutOfRuntime() {
         Map catalog = CatalogTools.loadCatalog(repository)
-        ['fabric-26.4': 'cxjd3tij', 'fabric-26.3': 'y57itTtd', 'neoforge-26.4': 'bl0g58z6'].each { id, pin ->
+        ['fabric-26.4': 'ox900qeK', 'fabric-26.3': 'y57itTtd', 'neoforge-26.4': 'XcwWaV93'].each { id, pin ->
             Map target = CatalogTools.selectTarget(catalog, id)
             File root = new File(workspace, id)
             assertTrue(root.mkdir())
@@ -33,7 +33,7 @@ class OptionalCompileReferenceTest {
             assertEquals([pin], cpm('compileClasspath')*.version)
             assertFalse(cpm('compileClasspath').first().transitive)
             assertTrue(cpm('runtimeClasspath').isEmpty())
-            assertEquals(id.endsWith('-26.4') ? [] : [pin], cpm('testRuntimeClasspath')*.version)
+            assertEquals([pin], cpm('testRuntimeClasspath')*.version)
         }
     }
 
@@ -45,11 +45,20 @@ class OptionalCompileReferenceTest {
         assertFalse(UpdateCatalogSite.catalog(catalog, []).targets.containsKey(target.id))
         assertEquals([:], UpdateCatalogSite.nativeCatalog(catalog, [], target.id).promos)
         assertTrue(CatalogTools.releaseTargets(catalog, '1.3.2').contains(target))
-        assertFalse(CatalogTools.releaseTargets(catalog, '1.3.3').contains(target))
+        assertEquals(catalog.targets*.id, CatalogTools.releaseTargets(catalog, '1.3.3')*.id)
+        assertEquals(14, CatalogTools.releaseTargets(catalog, '1.3.3')*.id.toSet().size())
+        ['1.3.3-beta.1', '1.3.4', '1.4.0-beta.5', null].each { version ->
+            assertFalse(CatalogTools.releaseTargets(catalog, version).contains(target))
+            assertFalse(CatalogTools.nativeUpdateEndpoint(target, version))
+        }
+        List inventory = ['1.3.2', '1.3.3'].collect { [version: it, targetIds: [target.id], url: "https://example.org/${it}"] }
+        inventory.add([version: '1.3.4', targetIds: ['fabric-26.4'], url: 'https://example.org/next'])
+        assertEquals(['1.3.2', '1.3.3'], UpdateCatalogSite.catalog(catalog, inventory).targets[target.id].versions)
+        assertEquals('1.3.3', UpdateCatalogSite.nativeCatalog(catalog, inventory, target.id).promos['26.4-latest'])
         assertFalse(CatalogTools.optionalDependencyDevelopmentRuntimeEnabled(catalog, target, 'yet_another_config_lib_v3'))
         assertNull(CatalogTools.optionalDevelopmentArtifact(catalog, target, 'sqlite_jdbc'))
         assertFalse(CatalogTools.releaseTargets(catalog).any { it.id == target.id })
-        ['cpm', 'fancymenu', 'waveycapes', 'yet_another_config_lib_v3'].each { mod ->
+        ['fancymenu', 'waveycapes', 'yet_another_config_lib_v3'].each { mod ->
             assertEquals('neoforge-26.3', CatalogTools.optionalCompileTargetId(catalog, target, mod))
         }
         assertTrue(CatalogTools.historicalTargets(catalog).contains(target))
@@ -57,7 +66,7 @@ class OptionalCompileReferenceTest {
 
     @Test
     void localNeoForgeCannotPromoteOrReplaceAnExactOrForeignPin() {
-        ['missingReference', 'foreign', 'exact', 'fancyRuntime', 'cpmRuntime', 'yaclRuntime', 'loader', 'minecraft'].each { mutation ->
+        ['missingReference', 'donor', 'foreign', 'exact', 'fancyRuntime', 'cpmRuntime', 'yaclRuntime', 'loader', 'minecraft'].each { mutation ->
             Map catalog = CatalogTools.loadCatalog(repository)
             Map target = CatalogTools.selectTarget(catalog, 'neoforge-26.4')
             switch (mutation) {
@@ -66,6 +75,7 @@ class OptionalCompileReferenceTest {
                 case 'cpmRuntime': catalog.optionalDependencies.cpm.artifacts[target.id] = 'donor'; break
                 case 'yaclRuntime': catalog.optionalDependencies.yet_another_config_lib_v3.runtimeTargets += target.id; break
                 case 'missingReference': target.compileOnlyOptionalReferences.remove('waveycapes'); break
+                case 'donor': target.compileOnlyOptionalReferences.cpm = 'neoforge-26.3'; break
                 case 'foreign': target.compileOnlyOptionalReferences.cpm = 'fabric-26.3'; break
                 case 'exact': catalog.optionalDependencies.cpm.versions[target.id] = 'exactPin'; break
                 case 'fancyRuntime': catalog.optionalDependencies.fancymenu.runtimeArtifacts[target.id] = ['donor']; break
@@ -77,18 +87,22 @@ class OptionalCompileReferenceTest {
     }
 
     @Test
-    void cpmReferenceNeverEntersTestRuntime() {
+    void cpmUsesExactCompileAndTestInputsWithoutShippingThem() {
         Map catalog = CatalogTools.loadCatalog(repository)
-        def project = org.gradle.testfixtures.ProjectBuilder.builder().build()
-        project.pluginManager.apply('java')
-        project.ext.targetCatalog = catalog
-        project.ext.targetSpec = CatalogTools.selectTarget(catalog, 'neoforge-26.4')
-        project.ext.nclskinsCatalogTools = CatalogTools
-        project.ext.nclskinsCpmCompileConfiguration = 'compileOnly'
-        project.apply(from: new File(repository, 'gradle/cpm-conventions.gradle'))
-        assertTrue(project.configurations.testRuntimeClasspath.allDependencies.empty)
-        assertEquals([catalog.optionalDependencies.cpm.versions['neoforge-26.3']],
-                project.configurations.compileOnly.dependencies*.version)
+        ['fabric-26.4': 'ox900qeK', 'neoforge-26.4': 'XcwWaV93'].each { id, pin ->
+            def project = org.gradle.testfixtures.ProjectBuilder.builder().build()
+            project.pluginManager.apply('java')
+            project.ext.targetCatalog = catalog
+            project.ext.targetSpec = CatalogTools.selectTarget(catalog, id)
+            project.ext.nclskinsCatalogTools = CatalogTools
+            project.ext.nclskinsCpmCompileConfiguration = 'compileOnly'
+            project.apply(from: new File(repository, 'gradle/cpm-conventions.gradle'))
+            assertEquals(id, CatalogTools.optionalCompileTargetId(catalog, project.targetSpec, 'cpm'))
+            assertEquals(pin, catalog.optionalDependencies.cpm.artifacts[id].versionId)
+            assertEquals([pin], project.configurations.compileOnly.dependencies*.version)
+            assertEquals([pin], project.configurations.testRuntimeClasspath.allDependencies*.version)
+            assertTrue(project.configurations.runtimeClasspath.allDependencies.empty)
+        }
     }
 
     @Test

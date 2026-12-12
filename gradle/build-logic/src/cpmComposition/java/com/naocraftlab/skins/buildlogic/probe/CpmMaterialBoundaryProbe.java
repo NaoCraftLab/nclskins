@@ -36,7 +36,7 @@ public final class CpmMaterialBoundaryProbe {
   try {
    for(int marker:new int[]{0xff112233,0xff445566,0,-1}) {
     ModelDefinition def=marker==-1?null:loader.loadModel(payload(marker),player);
-    if(def!=null){def.resolveAll();CpmAccessoryProbe.select(registration,player,source,def,true);check(def instanceof OwnedCpmDefinition && def.doRender(),"decoded sheet definition must render");shared.bindModel(main,null,null,def,player,new AnimationState());}
+    if(def!=null){CpmBehaviorProbe.resolve(def);CpmAccessoryProbe.select(registration,player,source,def,true);check(def instanceof OwnedCpmDefinition && def.doRender(),"decoded sheet definition must render");shared.bindModel(main,null,null,def,player,new AnimationState());}
     shared.bindSubModel(main,child,null);
     material[0]=0;
     shared.bindSkin(child,new Object(),TextureSheetType.ELYTRA);
@@ -86,7 +86,7 @@ public final class CpmMaterialBoundaryProbe {
      ModelDefinition definition=marker==-1?null:loader.loadModel(payload(marker),player);
      if(definition!=null){
       check(definition instanceof OwnedCpmDefinition && definition.getError()==null,"decoded definition must be owned and valid");
-      definition.resolveAll();
+      CpmBehaviorProbe.resolve(definition);
       CpmAccessoryProbe.select(registration,player,source,definition,true);
       manager.bindModel(main,null,null,definition,player,new AnimationState());
      }
@@ -137,7 +137,7 @@ public final class CpmMaterialBoundaryProbe {
   try(var input=new FileInputStream(new File(fixtures,"accessory-geometry-sheet.png"))) {
    definition=loader.loadModel(Image.loadFrom(input),player);
   }
-  definition.resolveAll();
+  CpmBehaviorProbe.resolve(definition);
   player.setModelDefinition(java.util.concurrent.CompletableFuture.completedFuture(definition),false);
   player.getModelDefinition();
   check(definition instanceof OwnedCpmDefinition && definition.doRender() && source.accessories().present(),"independently confirmed owned CPM body and accessories");

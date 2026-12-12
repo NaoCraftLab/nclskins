@@ -73,6 +73,10 @@ public final class CpmExtractionBodyProbe {
     public static java.util.function.Predicate<Avatar> measurement = ignored -> false;
     public static java.util.function.LongSupplier galleryClock = System::nanoTime;
     static final Map<java.util.UUID, Object> measurementPlayers = new HashMap<>();
+    private static boolean directMeasurement() {
+        return CpmExtractionBodyProbe.class.getClassLoader().getResource("nclskins.preview-fit-builder-format.mixins.json") != null;
+    }
+
     static AutoCloseable measurementScope() throws Exception {
         if (!Boolean.getBoolean("nclskins.cpm.nativeMeasurement")) return () -> {};
         return (AutoCloseable)Class.forName("com.naocraftlab.skins.buildlogic.probe.CpmNativeMeasurementBackend").getMethod("scope").invoke(null);
@@ -95,6 +99,8 @@ public final class CpmExtractionBodyProbe {
         if (Boolean.getBoolean("nclskins.cpm.nativeMeasurement"))
             Class.forName("com.naocraftlab.skins.buildlogic.probe.CpmNativeMeasurementBackend").getMethod("install").invoke(null);
         if (CpmExtractionBodyProbe.class.getClassLoader().getResource(PREFIX.replace('.', '/') + "AvatarPreviewContext.class") == null) return;
+        if (!Boolean.getBoolean("nclskins.cpm.nativeMeasurement") && directMeasurement())
+            Class.forName("com.naocraftlab.skins.buildlogic.probe.CpmDirectBodyCapture").getMethod("install").invoke(null);
         PreviewModelFrames.install(value -> {
             var frame = com.naocraftlab.skins.compat.cpm.CpmFrame.open(value);
             frameOpens++;
@@ -1670,7 +1676,7 @@ public final class CpmExtractionBodyProbe {
                     check(key.equals(subject.runtime.previewBodySource(subject.runtime.galleryPreviewCandidate().orElseThrow())),
                             "P1 live confirmation keeps the same full key");
                     GuiState preparedP1 = ownedCpm ? awaitOwnedPreparation(subject, host, draw, execute) : null;
-                    if (ownedCpm && !competing && Boolean.getBoolean("nclskins.cpm.nativeMeasurement")) {
+                    if (ownedCpm && !competing && (Boolean.getBoolean("nclskins.cpm.nativeMeasurement") || directMeasurement())) {
                         check(subject.numericCreates == 1 && subject.durableNumericFit().status()
                                         == com.naocraftlab.skins.runtime.PreviewModelFitStore.Status.PRESENT,
                                 "own measured BODY creates exactly one durable numeric winner");
@@ -2063,7 +2069,7 @@ public final class CpmExtractionBodyProbe {
     private static GuiState awaitOwnedPreparation(com.naocraftlab.skins.runtime.GalleryNativePassFixture subject,
             Object host, Method draw, Consumer<GuiState> execute) throws Exception {
         CpmBehaviorProbe.drain(); subject.drainWorkers();
-        if (!Boolean.getBoolean("nclskins.cpm.nativeMeasurement")) return null;
+        if (!Boolean.getBoolean("nclskins.cpm.nativeMeasurement") && !directMeasurement()) return null;
         String expected = subject.runtime.previewBodySource(subject.runtime.galleryPreviewCandidate().orElseThrow());
         long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(8);
         while (System.nanoTime() < deadline) {
@@ -2086,7 +2092,7 @@ public final class CpmExtractionBodyProbe {
         Object result=operation==null?null:ownedField(operation,"result");
         Object settled=result instanceof java.util.concurrent.CompletableFuture<?> future?future.getNow(null):null;
         System.out.println("OWN_PREPARATION_DIAGNOSTIC loads="+subject.numericLoads+" creates="+subject.numericCreates
-                +" captures="+nativeCounter("captures")+" persisted="+(subject.numericKey==null?"NO_KEY":subject.durableNumericFit().status())
+                +" captures="+(directMeasurement() ? "direct" : nativeCounter("captures"))+" persisted="+(subject.numericKey==null?"NO_KEY":subject.durableNumericFit().status())
                 +" settled="+(settled==null?"pending":((com.naocraftlab.skins.runtime.PreviewAssets.NumericFitResult)settled).status())
                 +" fit="+(fitting!=null&&ownedField(fitting,"fit")!=null));
         throw new AssertionError("own current native numeric preparation before hidden image consumer");

@@ -116,12 +116,14 @@ public final class CpmNeutralGeometryProbe {
         double maxX = Double.NEGATIVE_INFINITY, maxY = maxX, maxZ = maxX;
         private float x, y, z;
         int vertices;
+        VertexSink sink;
         public VertexBuffer pos(float x, float y, float z) { this.x = x; this.y = y; this.z = z; return this; }
         public VertexBuffer tex(float u, float v) { return this; }
         public VertexBuffer color(float r, float g, float b, float a) { return this; }
         public VertexBuffer normal(float x, float y, float z) { return this; }
         public void endVertex() {
             check(Float.isFinite(x) && Float.isFinite(y) && Float.isFinite(z), "finite dependency vertices");
+            if (sink != null) sink.vertex(x, y, z);
             minX = Math.min(minX, x); maxX = Math.max(maxX, x);
             minY = Math.min(minY, y); maxY = Math.max(maxY, y);
             minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); vertices++;
@@ -190,9 +192,9 @@ public final class CpmNeutralGeometryProbe {
         return cube;
     }
 
-    private static ModelDefinition load(Image image, Subject subject) throws IOException {
+    private static ModelDefinition load(Image image, Subject subject) throws Exception {
         var definition = loader.loadModel(new Image(image), subject);
-        check(definition != null, "real carrier importer admitted fixture"); definition.resolveAll();
+        check(definition != null, "real carrier importer admitted fixture"); CpmBehaviorProbe.resolve(definition, () -> {});
         check(definition.getError() == null, "resolved dependency definition"); return definition;
     }
 
@@ -201,12 +203,23 @@ public final class CpmNeutralGeometryProbe {
     }
 
     private static Extents render(ModelDefinition definition, PlayerModelLayer layer, float normalization, float centerY) {
+        return render(definition, layer, normalization, centerY, null);
+    }
+
+    @FunctionalInterface interface VertexSink { void vertex(float x, float y, float z); }
+
+    static void capture(ModelDefinition definition, VertexSink sink) {
+        var extent = render(definition, null, 1, 0, sink);
+        System.out.println("CPM direct BODY reference=" + (definition == null) + " vertices=" + extent.vertices);
+    }
+
+    private static Extents render(ModelDefinition definition, PlayerModelLayer layer, float normalization, float centerY, VertexSink sink) {
         var renderer = new Renderer(); var model = renderer.getModel(SkinType.DEFAULT); model.reset();
-        var extent = new Extents(); var buffers = new VBuffers(type -> extent).setBatched(true);
+        var extent = new Extents(); extent.sink = sink; var buffers = new VBuffers(type -> extent).setBatched(true);
         try {
             var stack = new MatrixStack(); stack.scale(normalization, normalization, normalization); stack.translate(0, -centerY, 0);
             if (layer == null) {
-                renderer.setupSkin(new Object(), model, buffers, definition, new AnimationState());
+                if (definition != null) renderer.setupSkin(new Object(), model, buffers, definition, new AnimationState());
                 model.render(stack, extent);
             } else {
                 renderer.setupLayer(new Object(), layer, model, buffers, definition, new AnimationState());
@@ -214,7 +227,7 @@ public final class CpmNeutralGeometryProbe {
             }
             buffers.finishAll();
             System.out.println("dependency body " + extent); extent.height(); return extent;
-        } finally { renderer.unbindModel(model); }
+        } finally { if (definition != null) renderer.unbindModel(model); }
     }
 
     private static void animate(ModelDefinition definition, long millis) {
@@ -251,7 +264,7 @@ public final class CpmNeutralGeometryProbe {
                 "min", List.of(extent.minX, extent.minY, extent.minZ), "max", List.of(extent.maxX, extent.maxY, extent.maxZ));
     }
 
-    private static Extents measured(Fixture fixture, Subject subject) throws IOException {
+    private static Extents measured(Fixture fixture, Subject subject) throws Exception {
         var definition = load(fixture(fixture), subject);
         try { return render(definition); } finally { definition.cleanup(); }
     }
@@ -264,8 +277,8 @@ public final class CpmNeutralGeometryProbe {
         MinecraftObjectHolder.setCommonObject(host(MinecraftCommonAccess.class));
         MinecraftObjectHolder.setClientObject(host(MinecraftClientAccess.class));
         tags = new AllTagManagers();
-        loader = new ModelDefinitionLoader<>(id -> { throw new AssertionError("profile load forbidden"); }, id -> id, id -> "SyntheticNeutral") {
-            public InputStream load(Link link, ResourceEncoding encoding, ModelDefinition definition) { throw new AssertionError("resource transport forbidden"); }
+        loader = new CpmProbeLoader<>(id -> { throw new AssertionError("profile load forbidden"); }, id -> id, id -> "SyntheticNeutral") {
+            @Override byte[] resource(Link link, ResourceEncoding encoding, ModelDefinition definition) { throw new AssertionError("resource transport forbidden"); }
             public void putLocalResource(Link link, byte[] data) { throw new AssertionError("cache mutation forbidden"); }
         };
         var subject = new Subject(); var image = fixture(new Fixture(true, true, true, false, 1, 0));

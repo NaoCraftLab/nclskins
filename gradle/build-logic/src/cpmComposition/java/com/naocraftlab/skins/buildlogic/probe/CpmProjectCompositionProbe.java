@@ -98,7 +98,7 @@ public final class CpmProjectCompositionProbe {
         Object oldHosted = hosted.get(null); boolean oldBinding = binding.getBoolean(null); int before = loads.getInt(null);
         hosted.set(null, wire.clone()); binding.setBoolean(null, false);
         try {
-            var resolved = link.resolve();
+            var resolved = CpmProbeLoader.resolve(link);
             check(resolved instanceof ModelPartDefinition, "Actual native link reader consumes uploaded definition wire");
             definitionSemantics((ModelPartDefinition) resolved, new byte[0], "dense-atlas");
             check(loads.getInt(null) == before + 1, "One exact p:synthetic resolver request reaches only fake hosted terminal");
@@ -109,7 +109,7 @@ public final class CpmProjectCompositionProbe {
     private static void semantics(byte[] payload,String name)throws Exception{
         var checksum=new ChecksumInputStream(new ByteArrayInputStream(payload,1,payload.length-1));var reader=new IOHelper(checksum);
         ModelPartDefinition definition=null;
-        while(true){var p=reader.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,null));if(p==null)continue;if(p instanceof ModelPartEnd)break;if(p instanceof ModelPartDefinition d)definition=d;}
+        while(true){var p=reader.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,new CpmReadDefinition()));if(p==null)continue;if(p instanceof ModelPartEnd)break;if(p instanceof ModelPartDefinition d)definition=d;}
         checksum.checkSum();check(definition!=null,"actual reader retains default definition kind");
         definitionSemantics(definition, payload, name);
     }
@@ -162,11 +162,11 @@ public final class CpmProjectCompositionProbe {
                 var binding=CpmImportFeasibilityProbe.class.getDeclaredField("bindingSetup");binding.setAccessible(true);binding.setBoolean(null,false);
                 try {
                     com.tom.cpm.shared.parts.IResolvedModelPart resolved;
-                    try{resolved=link.resolve();}catch(Exception failure){throw new AssertionError("actual definition reader rejects wrong-kind/container publication payload",failure);}
+                    try{resolved=CpmProbeLoader.resolve(link);}catch(Exception failure){throw new AssertionError("actual definition reader rejects wrong-kind/container publication payload",failure);}
                     check(resolved instanceof ModelPartDefinition,"actual link reader resolves actual definition payload");
                     var body=new IOHelper();((ModelPartDefinition)resolved).write(body);var expected=new IOHelper(new ByteArrayInputStream(payload,1,payload.length-1));
-                    expected.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,null));
-                    var original=expected.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,null));var bytes=new IOHelper();original.write(bytes);
+                    expected.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,new CpmReadDefinition()));
+                    var original=expected.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,new CpmReadDefinition()));var bytes=new IOHelper();original.write(bytes);
                     check(Arrays.equals(bytes.toBytes(),body.toBytes()),"complete dense geometry and full atlas after real linked resolution");
                 } finally {hosted.set(null,null);binding.setBoolean(null,true);}
                 check(loads.getInt(null)==beforeLoads+1,"one actual CPM reader request reaches bounded fake terminal");
@@ -214,7 +214,7 @@ public final class CpmProjectCompositionProbe {
             var persisted=new com.tom.cpm.shared.editor.project.ProjectFile();persisted.load(path.toFile()).join();var e=editor(SkinType.SLIM,null);CpmProjectImportScope.run(e,17,Map.of(),()->{CpmProjectImportScope.loadProject(e,17,persisted);return null;});
             var p=new CpmModelFileAdapter().prepareProject(e,17,Map.of(),base(SkinType.SLIM));check(p.compiled().length>2048,"actual default compiler output beyond historical blanket cutoff");
             var carrier=p.inline().orElseThrow();check(Arrays.equals(p.compiled(),read(carrier,p.compiled().length)),"real actual-fit preparation is inline without publication");
-            var h=new IOHelper(new ByteArrayInputStream(read(carrier,p.compiled().length),1,p.compiled().length-1));h.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,null));var d=h.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,null));var b=new IOHelper();d.write(b);var r=b.flip();int n=r.readVarInt();for(int i=0;i<n;i++)Cube.loadDefinitionCube(r);boolean found=false;
+            var h=new IOHelper(new ByteArrayInputStream(read(carrier,p.compiled().length),1,p.compiled().length-1));h.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,new CpmReadDefinition()));var d=h.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,new CpmReadDefinition()));var b=new IOHelper();d.write(b);var r=b.flip();int n=r.readVarInt();for(int i=0;i<n;i++)Cube.loadDefinitionCube(r);boolean found=false;
             while(true){var part=r.readObjectBlock(ModelPartType.VALUES,(t,in)->t.getFactory().create(in,null));if(part==null)continue;if(part instanceof ModelPartEnd)break;if(part.getType()==ModelPartType.SKIN){var w=new IOHelper();part.write(w);var in=w.flip();in.read2s();var block=in.readImage();block.doReadImage();check(Arrays.equals(expected,block.getImage().getData()),"independent seeded complete texture after real producer/native adapter/carrier/reader");found=true;}}
             check(found,"actual-fit texture is not dropped");Files.write(output.resolve("large-inline.payload"),p.compiled());
         });
@@ -230,8 +230,8 @@ public final class CpmProjectCompositionProbe {
             try{adapter.prepareProject(e,17,Map.of(),base(SkinType.SLIM));}catch(CpmProjectImportScope.MissingData ex){denied=true;}check(denied,"missing current identity typed, no hidden current-player loading");
             e.description.uuid=UUID.fromString("00000000-0000-0000-0000-000000000123");var prepared=adapter.prepareProject(e,17,Map.of(),base(SkinType.SLIM));var carrier=prepared.inline().orElseThrow();
             check(Arrays.equals(prepared.compiled(),read(carrier,prepared.compiled().length)),"compiled locked bytes stay exact through carrier");
-            var source=new IOHelper(new ByteArrayInputStream(prepared.compiled(),1,prepared.compiled().length-1));source.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,null));
-            var definition=source.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,null));var data=new IOHelper();definition.write(data);var r=data.flip();int n=r.readVarInt();for(int i=0;i<n;i++)Cube.loadDefinitionCube(r);boolean found=false;
+            var source=new IOHelper(new ByteArrayInputStream(prepared.compiled(),1,prepared.compiled().length-1));source.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,new CpmReadDefinition()));
+            var definition=source.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,new CpmReadDefinition()));var data=new IOHelper();definition.write(data);var r=data.flip();int n=r.readVarInt();for(int i=0;i<n;i++)Cube.loadDefinitionCube(r);boolean found=false;
             while(true){var p=r.readObjectBlock(ModelPartType.VALUES,(t,h)->t.getFactory().create(h,null));if(p==null)continue;if(p instanceof ModelPartEnd)break;if(p instanceof ModelPartUUIDLockout){var w=new IOHelper();p.write(w);check(w.flip().readUUID().equals(UUID.fromString("00000000-0000-0000-0000-000000000123")),"independent original lock UUID retained without apply or bypass");found=true;}}
             check(found,"compiled lock not dropped");
         });
@@ -257,8 +257,8 @@ public final class CpmProjectCompositionProbe {
             for(String value:List.of("local:synthetic","unknown:synthetic")){denied=false;try{a.linkProject(p,new Link(value));}catch(CpmProjectImportScope.UnsupportedData ex){denied=true;}check(denied,"nonportable or unsupported link is not publication success");}
             for(String kind:List.of("p","gh","git","ms","pb")){
                 var expected=new Link(kind+":synthetic");var result=canonical(a.linkProject(p,expected));check(result.variant()==SkinModel.SLIM,"compatible existing public link does not require new publication or retag");
-                var in=new SkinDataInputStream(new Image(result.argb(),64),MinecraftClientAccess.get().getDefinitionLoader().getTemplate(),SkinType.SLIM.getChannel());check(in.read()==83,"existing-link PNG header");var checksum=new ChecksumInputStream(in);var h=new IOHelper(checksum);h.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,null));
-                var part=h.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,null));check(part instanceof ModelPartDefinitionLink&&((ModelPartLink)part).getLink().equals(expected),"existing supported link identity and definition kind preserved without resolving or publishing");check(h.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,null)) instanceof ModelPartEnd,"existing link exact end");checksum.checkSum();
+                var in=new SkinDataInputStream(new Image(result.argb(),64),MinecraftClientAccess.get().getDefinitionLoader().getTemplate(),SkinType.SLIM.getChannel());check(in.read()==83,"existing-link PNG header");var checksum=new ChecksumInputStream(in);var h=new IOHelper(checksum);h.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,new CpmReadDefinition()));
+                var part=h.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,new CpmReadDefinition()));check(part instanceof ModelPartDefinitionLink&&((ModelPartLink)part).getLink().equals(expected),"existing supported link identity and definition kind preserved without resolving or publishing");check(h.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,new CpmReadDefinition())) instanceof ModelPartEnd,"existing link exact end");checksum.checkSum();
             }
             var inline=a.prepareProject(editor(SkinType.SLIM,"canonical"),17,Map.of(),base);denied=false;try{a.linkProject(inline,new Link("p:synthetic"));}catch(CpmProjectImportScope.UnsupportedData ex){denied=true;}check(denied,"actual inline fit wins over unnecessary publication");
         });
