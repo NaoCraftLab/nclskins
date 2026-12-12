@@ -10,7 +10,7 @@ final class CpmWorkerRegistrationTest {
         def config = new groovy.json.JsonSlurper().parse(new File(repository,
                 'compat/cpm/src/main/resources/nclskins.cpm.mixins.json'))
         String source = new File(repository, 'gradle/build-logic/src/main/groovy/com/naocraftlab/skins/buildlogic/VerifyCpmIntegrationTask.groovy').text
-        for (String name : ['CpmAnimatedTextureMixin', 'CpmDefinitionResourceMixin', 'CpmProjectTextureMixin'])
+        for (String name : ['CpmAnimatedTextureMixin', 'CpmDefinitionResourceMixin', 'CpmResolutionMixin', 'CpmProjectAsyncTemplateMixin', 'CpmProjectTextureMixin'])
             assertTrue(config.client.contains(name), "Production registration: ${name}")
         for (String label : ['preview-resource-transform', 'preview-resource-server', 'owned-preview-resource-dispatch',
                 'project-defaults-setup', 'project-defaults', 'project-defaults-missing-texture-binding', 'project-defaults-uuid-preview'])

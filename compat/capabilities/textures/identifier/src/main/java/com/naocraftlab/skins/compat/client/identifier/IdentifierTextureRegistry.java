@@ -3,6 +3,7 @@ package com.naocraftlab.skins.compat.client.identifier;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.naocraftlab.skins.client.AbstractTextureRegistry;
 import com.naocraftlab.skins.client.NativePlayerSkinLifecycle;
+import com.naocraftlab.skins.client.NativeTextureRegistration;
 import com.naocraftlab.skins.client.OwnedSkinFile;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -123,7 +124,7 @@ public final class IdentifierTextureRegistry
         NativeTexture resource = NativeTexture.pending(staged, lifecycle);
         try {
             resource.attach(IdentifierNativeTextureBackend.download(
-                    minecraft, location, staged.path(), LOCAL_SKIN_SENTINEL + sha256));
+                    minecraft, location, staged.path(), LOCAL_SKIN_SENTINEL + sha256, resource.ownership));
         } catch (RuntimeException failure) {
             lifecycle.failed();
             lifecycle.retire();
@@ -137,90 +138,43 @@ public final class IdentifierTextureRegistry
     protected static final class NativeTexture {
         private final OwnedSkinFile stagedFile;
         private final NativePlayerSkinLifecycle.Registration lifecycle;
-        private Runnable release;
-        private boolean completed;
-        private boolean retired;
-        private boolean released;
+        private final NativeTextureRegistration ownership;
 
-        private NativeTexture(
-                OwnedSkinFile stagedFile,
-                NativePlayerSkinLifecycle.Registration lifecycle,
-                Runnable release,
-                boolean completed) {
+        private NativeTexture(OwnedSkinFile stagedFile,
+                NativePlayerSkinLifecycle.Registration lifecycle) {
             this.stagedFile = stagedFile;
             this.lifecycle = lifecycle;
-            this.release = release;
-            this.completed = completed;
+            this.ownership = new NativeTextureRegistration(() -> lifecycle == null
+                    || (lifecycle.state() != NativePlayerSkinLifecycle.State.FAILED
+                    && NativePlayerSkinLifecycle.registration(lifecycle.location()).orElse(null) == lifecycle));
         }
 
         private static NativeTexture loaded(Runnable release) {
-            return new NativeTexture(null, null, Objects.requireNonNull(release, "release"), true);
+            NativeTexture resource = new NativeTexture(null, null);
+            resource.ownership.acquire(() -> {}, release, release);
+            return resource;
         }
 
-        private static NativeTexture pending(
-                OwnedSkinFile stagedFile,
+        private static NativeTexture pending(OwnedSkinFile stagedFile,
                 NativePlayerSkinLifecycle.Registration lifecycle) {
-            return new NativeTexture(
-                    Objects.requireNonNull(stagedFile, "stagedFile"),
-                    Objects.requireNonNull(lifecycle, "lifecycle"),
-                    null,
-                    false);
+            return new NativeTexture(Objects.requireNonNull(stagedFile, "stagedFile"),
+                    Objects.requireNonNull(lifecycle, "lifecycle"));
         }
 
-        private void attach(IdentifierNativeTextureBackend.Download download) {
-            CompletableFuture<?> registration = Objects.requireNonNull(download.ready(), "registration");
-            synchronized (this) {
-                if (release != null || completed) {
-                    throw new IllegalStateException("Feature texture registration is already attached");
-                }
-                release = Objects.requireNonNull(download.release(), "release");
-            }
-            registration.whenComplete((ignored, failure) -> complete(failure));
+        private void attach(CompletableFuture<?> registration) {
+            Objects.requireNonNull(registration, "registration").whenComplete((ignored, failure) -> {
+                ownership.complete();
+                stagedFile.close();
+                if (failure == null) lifecycle.ready();
+                else lifecycle.failed();
+            });
         }
 
         private void retire() {
-            if (lifecycle != null) {
-                lifecycle.retire();
-            }
-            boolean releaseNow;
-            synchronized (this) {
-                retired = true;
-                releaseNow = completed && !released;
-                if (releaseNow) {
-                    released = true;
-                }
-            }
-            if (releaseNow) {
-                releaseOnClientThread();
-            }
-        }
-
-        private void complete(Throwable failure) {
-            stagedFile.close();
-            if (failure == null) {
-                lifecycle.ready();
-            } else {
-                lifecycle.failed();
-            }
-            boolean releaseNow;
-            synchronized (this) {
-                completed = true;
-                releaseNow = retired && !released;
-                if (releaseNow) {
-                    released = true;
-                }
-            }
-            if (releaseNow) {
-                releaseOnClientThread();
-            }
-        }
-
-        private void releaseOnClientThread() {
-            Minecraft minecraft = Minecraft.getInstance();
-            if (minecraft.isSameThread()) {
-                release.run();
-            } else {
-                minecraft.execute(release);
+            try {
+                ownership.retire();
+            } finally {
+                if (lifecycle != null) lifecycle.retire();
             }
         }
     }

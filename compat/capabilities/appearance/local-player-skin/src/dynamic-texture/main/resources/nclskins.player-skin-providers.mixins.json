@@ -10,8 +10,9 @@
     "ClientPacketListenerCapeMixin",
     "SkinManagerProviderMixin",
     "SkinTextureDownloaderProviderMixin",
-    "NativeImageSneakyPixelsMixin",
-    "TextureManagerRegistrationMixin"
+    "TextureManagerRegistrationMixin",
+    "DynamicTextureRegistrationMixin",
+    "NativeImageSneakyPixelsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

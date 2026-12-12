@@ -38,7 +38,7 @@ public final class CpmProjectOptionalProbe {
                                 if(shape.equals("double-log"))m.instructions.insert(c,new MethodInsnNode(c.getOpcode(),c.owner,c.name,c.desc,c.itf));
                                 if(shape.equals("wrong-opcode"))c.setOpcode(Opcodes.INVOKEVIRTUAL);
                             }
-                            if(shape.equals("missing-template-load")&&m.name.equals("load")&&c.owner.equals("com/tom/cpm/shared/definition/ModelDefinitionLoader")&&c.name.equals("load"))m.instructions.remove(c);
+                            if(shape.equals("missing-template-load")&&(m.name.equals("load") || m.name.equals("getLink"))&&c.owner.equals("com/tom/cpm/shared/definition/ModelDefinitionLoader")&&c.name.equals("load"))m.instructions.remove(c);
                         }
                         var out=new ClassWriter(0);n.accept(out);return new ByteArrayInputStream(out.toByteArray());
                     }catch(IOException e){throw new java.io.UncheckedIOException(e);}

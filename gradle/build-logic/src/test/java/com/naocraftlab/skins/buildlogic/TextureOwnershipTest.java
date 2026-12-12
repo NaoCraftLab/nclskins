@@ -150,6 +150,7 @@ public class TextureOwnershipTest {
         names.put(internal(Downloader.class), NATIVE.replace('.', '/') + "SkinTextureDownloader");
         names.put(internal(ManagerAccess.class), "com/naocraftlab/skins/compat/client/identifier/mixin/TextureManagerProviderAccessor");
         names.put(internal(EntryAccess.class), "com/naocraftlab/skins/compat/client/identifier/mixin/TextureManagerEntryProviderAccessor");
+        names.put(internal(RegisteredAccess.class), "com/naocraftlab/skins/compat/client/identifier/RegisteredTextureAccess");
         names.put(internal(Http.class), NATIVE.replace('.', '/') + "HttpTexture");
         names.put(internal(RegisteredSkin.class), "com/naocraftlab/skins/buildlogic/LinkedRegisteredSkin");
         boolean legacy = family.startsWith("resource-location-");
@@ -161,7 +162,7 @@ public class TextureOwnershipTest {
                     + (family.endsWith("legacy") ? "playerinfo" : "skinlookup") + "/RegisteredSkinTexture");
         }
         for (Class<?> type : List.of(Host.class, Id.class, Image.class, Manager.class, Dynamic.class,
-                Resources.class, Provider.class, External.class, Entry.class, Downloader.class, ManagerAccess.class, EntryAccess.class, Http.class, DefaultSkin.class, RegisteredSkin.class, Abstract.class)) {
+                Resources.class, Provider.class, External.class, Entry.class, Downloader.class, ManagerAccess.class, EntryAccess.class, RegisteredAccess.class, Http.class, DefaultSkin.class, RegisteredSkin.class, Abstract.class)) {
             if (!names.containsKey(internal(type))) continue;
             ClassWriter writer = new ClassWriter(0);
             try (var input = type.getResourceAsStream("/" + internal(type) + ".class")) {
@@ -199,7 +200,9 @@ public class TextureOwnershipTest {
     public interface EntryAccess { Provider<?, ?> ncl$getProvider(); }
     public static class External implements Provider<Object, Object> { public final Resources resources; public External(Resources resources) { this.resources = resources; } }
     public static class Entry implements EntryAccess { public Provider provider; public Entry(Provider provider) { this.provider = provider; } public Provider<?, ?> ncl$getProvider() { return provider; } }
-    public static class Manager implements ManagerAccess {
+    public interface RegisteredAccess { boolean nclskins$isRegistered(Id id, Abstract texture); }
+    public static class Manager implements ManagerAccess, RegisteredAccess {
+        public boolean nclskins$isRegistered(Id id, Abstract texture) { return textures.get(id) == texture; }
         public final Map<Id, Object> textures = new HashMap<>(); public int releases;
         public Map<?, ?> ncl$getEntries() { Map<Id, Entry> entries = new HashMap<>(); textures.forEach((id, value) -> entries.put(id, new Entry((Provider) value))); return entries; }
         public Id register(String name, Dynamic value) { Id id = new Id("fixture:" + name + "/" + textures.size()); register(id, value); return id; }

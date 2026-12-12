@@ -298,7 +298,7 @@ public final class MinecraftCapeFallbackProbe {
             try (var input = new java.io.FileInputStream(new java.io.File(fixtures, "accessory-geometry-sheet.png"))) {
                 definition = loader.loadModel(com.tom.cpl.util.Image.loadFrom(input), player);
             }
-            definition.resolveAll();
+            CpmBehaviorProbe.resolve(definition);
             player.setModelDefinition(java.util.concurrent.CompletableFuture.completedFuture(definition), false);
             player.getModelDefinition();
             Object body = new Object(), accessory = new Object();

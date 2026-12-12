@@ -23,7 +23,7 @@ final class ForgeCpmRefmapTest {
             'CpmModelDefinitionPartsAccessor', 'CpmModelSkinTextureAccessor',
             'CpmModelTextureAccessor', 'CpmProjectExporterInvoker',
             'CpmProjectExporterMixin', 'CpmProjectTemplateMixin', 'CpmProjectTextureMixin',
-            'CpmAnimatedTextureMixin', 'CpmDefinitionResourceMixin'
+            'CpmAnimatedTextureMixin', 'CpmDefinitionResourceMixin', 'CpmResolutionMixin', 'CpmProjectAsyncTemplateMixin'
     ]
 
     @Test

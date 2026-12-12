@@ -45,14 +45,25 @@ final class ReleasePlan {
         } else if (plan.componentKind != null || plan.githubTag != null) {
             throw new IllegalStateException('Unexpected release plan identity')
         }
-        StandaloneBackfill.requirePlan(plan)
+        requirePublicationScope(plan)
         plan.digest = digest
         plan
     }
 
     static Map seal(Map plan) {
-        StandaloneBackfill.requirePlan(plan)
+        requirePublicationScope(plan)
         new LinkedHashMap(plan) + [digest: CatalogTools.sha256(CatalogTools.json(plan).getBytes('UTF-8'))]
+    }
+
+    private static void requirePublicationScope(Map plan) {
+        StandaloneBackfill.requirePlan(plan)
+        List<Map> targets = plan.components.findAll { it.id != 'server-plugin' }
+        PublicationSupport.requireCpmPatchScope(plan.version, targets)
+        if (plan.version == CatalogTools.CPM_PATCH_RELEASE &&
+                (targets*.id.toSet().size() != 14 || targets.size() != 14 ||
+                        plan.buildTargetIds != targets.findAll { it.build }*.id)) {
+            throw new IllegalStateException('Incorrect mod release selection')
+        }
     }
 
     static Map classify(Map desired, Map inventories, boolean recovered, boolean alreadyReleased = false) {

@@ -4,8 +4,9 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.naocraftlab.skins.client.NativePlayerSkinLifecycle;
+import com.naocraftlab.skins.client.NativeTextureRegistration;
+import com.naocraftlab.skins.compat.client.identifier.RegisteredTextureAccess;
 import com.naocraftlab.skins.compat.client.identifier.SneakyUnmodifiedSkinPixels;
-import com.naocraftlab.skins.compat.client.identifier.TextureRegistrationAccess;
 import com.naocraftlab.skins.runtime.CapeProjection;
 import java.util.Map;
 import net.minecraft.client.renderer.texture.AbstractTexture;
@@ -18,16 +19,8 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(TextureManager.class)
-abstract class TextureManagerRegistrationMixin implements TextureRegistrationAccess {
+abstract class TextureManagerRegistrationMixin implements RegisteredTextureAccess {
     @Shadow @Final private Map<Identifier, AbstractTexture> byPath;
-    @Unique private Ownership nclskins$textureOwnership;
-
-    @Override
-    public Ownership nclskins$textureRegistration(Ownership ownership) {
-        Ownership previous = nclskins$textureOwnership;
-        nclskins$textureOwnership = ownership;
-        return previous;
-    }
 
     @Override
     public boolean nclskins$isRegistered(Identifier location, AbstractTexture texture) {
@@ -36,23 +29,23 @@ abstract class TextureManagerRegistrationMixin implements TextureRegistrationAcc
 
     @WrapMethod(method = "register(Lnet/minecraft/resources/Identifier;Lnet/minecraft/client/renderer/texture/AbstractTexture;)V",
             require = 1, expect = 1, allow = 1)
-    private void nclskins$admitOwnedSkin(Identifier location, AbstractTexture texture, Operation<Void> original) {
-        Ownership ownership = nclskins$textureOwnership;
-        if (ownership != null && ownership.matches(location)) {
-            if (!ownership.mayRegister()) {
-                texture.close();
-                throw new java.util.concurrent.CancellationException();
-            }
-            ownership.registered(texture);
+    private void nclskins$publishRegisteredSkin(Identifier location, AbstractTexture texture, Operation<Void> original) {
+        NativeTextureRegistration owner = texture instanceof DynamicTexture dynamic
+                ? NativeTextureRegistration.forImage(dynamic.getPixels()) : null;
+        if (owner == null) {
+            original.call(location, texture);
+        } else {
+            owner.acquire(() -> original.call(location, texture), () -> {
+                if (nclskins$isRegistered(location, texture)) ((TextureManager) (Object) this).release(location);
+            }, texture::close);
+            if (!owner.isCurrent()) return;
         }
-        original.call(location, texture);
+        nclskins$publishSkinPixels(location, texture);
     }
 
-    @WrapMethod(method = "register(Lnet/minecraft/resources/Identifier;Lnet/minecraft/client/renderer/texture/AbstractTexture;)V",
-            require = 1, expect = 1, allow = 1)
-    private void nclskins$publishRegisteredSkin(Identifier location, AbstractTexture texture, Operation<Void> original) {
-        original.call(location, texture);
-        if (!(texture instanceof DynamicTexture dynamic) || byPath.get(location) != texture) return;
+    @Unique
+    private void nclskins$publishSkinPixels(Identifier location, AbstractTexture texture) {
+        if (!(texture instanceof DynamicTexture dynamic) || !nclskins$isRegistered(location, texture)) return;
         NativeImage image = dynamic.getPixels();
         if (image == null) return;
         int[] argb = ((SneakyUnmodifiedSkinPixels) (Object) image).nclskins$takeUnmodifiedSkinPixels();

@@ -1056,7 +1056,7 @@ final class ArtifactVerifier {
          'CapeBranchBoundPlayerMixin', 'CapeBranchRenderStateMixin',
          'CpmModelDefinitionPartsAccessor', 'CpmModelSkinTextureAccessor', 'CpmModelTextureAccessor', 'CpmModelFileBackupAccessor',
          'CpmProjectExporterInvoker', 'CpmProjectExporterMixin', 'CpmProjectTemplateMixin', 'CpmProjectTextureMixin',
-         'CpmAnimatedTextureMixin', 'CpmDefinitionResourceMixin'].each { String name ->
+         'CpmAnimatedTextureMixin', 'CpmDefinitionResourceMixin', 'CpmResolutionMixin', 'CpmProjectAsyncTemplateMixin'].each { String name ->
             String mixin = 'com/naocraftlab/skins/compat/cpm/mixin/' + name
             if (declared.remove(mixin) && !unmappedMixin(read(archive, mixin + '.class'))) {
                 errors.add("${target.id}: CPM upstream binding ${name} must explicitly disable Minecraft remapping")
@@ -1311,12 +1311,17 @@ final class ArtifactVerifier {
         }
         boolean intermediary = fabric && epoch == '1.21.11'
         String manager = base + 'TextureManagerRegistrationMixin.class'
+        List<String> requiredStages = [path, carrier, manager, base + 'DynamicTextureRegistrationMixin.class']
         String configName = 'nclskins.player-skin-providers.mixins.json'
         Map config = names.contains(configName) ? json(archive, configName, target, errors) : null
-        if (!names.contains(manager) || config?.package != base[0..-2].replace('/', '.') || config.required != true
-                || !(config.client instanceof List) || ['SkinTextureDownloaderProviderMixin', 'NativeImageSneakyPixelsMixin',
-                        'TextureManagerRegistrationMixin'].any { config.client.count(it) != 1 }
-                || !PreAlphaSkinCaptureVerifier.dynamicRegistrationStages(bytes, read(archive, manager), intermediary)) {
+        Map<String, byte[]> stages = [:]
+        requiredStages.findAll { names.count(it) == 1 }.each {
+            stages[it] = read(archive, it)
+        }
+        if (names.count(configName) != 1 || config?.package != base[0..-2].replace('/', '.') || config.required != true
+                || !(config.client instanceof List) || requiredStages.any {
+                    config.client.count(it.substring(base.length(), it.length() - '.class'.length())) != 1
+                } || !PreAlphaSkinCaptureVerifier.modernStages(stages, intermediary)) {
             errors.add("${target.id}: modern Sneaky pixels must be copied before native alpha forcing and published with registered texture identity")
         }
     }

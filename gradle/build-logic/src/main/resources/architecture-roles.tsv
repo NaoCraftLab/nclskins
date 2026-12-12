@@ -28,6 +28,7 @@ com/naocraftlab/skins/client/LegacyPreviewDepth	application	client	common	intern
 com/naocraftlab/skins/client/MinecraftClientHooks	application	client	common	internal
 com/naocraftlab/skins/client/MinecraftSkinCatalog	application	client	common	internal
 com/naocraftlab/skins/client/NativePlayerSkinLifecycle	application	client	common	internal
+com/naocraftlab/skins/client/NativeTextureRegistration	application	client	common	internal
 com/naocraftlab/skins/client/NativeTextureUploadTracker	application	client	common	internal
 com/naocraftlab/skins/client/OuterLayerPart	domain	shared	common	internal
 com/naocraftlab/skins/client/OuterLayerVisibility	domain	shared	common	internal
@@ -85,7 +86,8 @@ com/naocraftlab/skins/compat/client/identifier/IdentifierCurrentPlayerAppearance
 com/naocraftlab/skins/compat/client/identifier/IdentifierOuterLayerVisibilityController	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/identifier/FeatureSkinTextureDownloader	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/identifier/IdentifierNativeTextureBackend	infrastructure	client	native	internal
-com/naocraftlab/skins/compat/client/identifier/TextureRegistrationAccess	infrastructure	client	native	internal
+com/naocraftlab/skins/compat/client/identifier/RegisteredTextureAccess	infrastructure	client	native	internal
+com/naocraftlab/skins/compat/client/identifier/SkinTextureRegistrationOwner	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/identifier/IdentifierTextureRegistry	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/identifier/MinecraftProviderVisibility	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/identifier/MinecraftSessionSignedTextureVerifier	infrastructure	client	native	internal
@@ -169,6 +171,7 @@ com/naocraftlab/skins/compat/client/identifier/mixin/SkinManagerProviderMixin	in
 com/naocraftlab/skins/compat/client/identifier/mixin/SkinTextureDownloaderProviderMixin	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/identifier/mixin/TextureManagerEntryProviderAccessor	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/identifier/mixin/TextureManagerProviderAccessor	infrastructure	client	native	internal
+com/naocraftlab/skins/compat/client/identifier/mixin/DynamicTextureRegistrationMixin	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/identifier/mixin/TextureManagerRegistrationMixin	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/identifier/submission/BakedPreviewRenderState	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/client/identifier/submission/BakedPreviewRenderer	infrastructure	client	native	internal
@@ -775,6 +778,8 @@ com/naocraftlab/skins/compat/cpm/CpmProjectTextureAccess	infrastructure	client	n
 com/naocraftlab/skins/compat/cpm/mixin/CpmProjectTextureMixin	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/cpm/mixin/CpmAnimatedTextureMixin	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/cpm/mixin/CpmDefinitionResourceMixin	infrastructure	client	native	internal
+com/naocraftlab/skins/compat/cpm/mixin/CpmResolutionMixin	infrastructure	client	native	internal
+com/naocraftlab/skins/compat/cpm/mixin/CpmProjectAsyncTemplateMixin	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/cpm/mixin/CpmProjectExporterInvoker	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/cpm/mixin/CpmProjectExporterMixin	infrastructure	client	native	internal
 com/naocraftlab/skins/compat/cpm/mixin/CpmProjectTemplateMixin	infrastructure	client	native	internal

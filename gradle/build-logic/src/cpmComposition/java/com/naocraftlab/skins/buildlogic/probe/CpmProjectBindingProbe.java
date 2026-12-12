@@ -32,7 +32,7 @@ public final class CpmProjectBindingProbe {
         var e=new Editor();e.setUI(host(com.tom.cpl.gui.UI.class));e.skinType=type;
         for(var p:PlayerModelParts.VALUES)if(p!=PlayerModelParts.CUSTOM_PART)e.elements.add(new ModelElement(e,ElementType.ROOT_PART,p));
         e.vanillaSkin=type.getSkinTexture();var skin=e.textures.get(TextureSheetType.SKIN);skin.setDefaultImg(e.vanillaSkin);skin.setImage(new Image(e.vanillaSkin));skin.provider.size=new Vec2i(64,64);skin.setEdited(false);
-        if(name!=null){var p=new ProjectFile();p.load(fixtures.resolve(name+".cpmproject").toFile()).join();ProjectIO.loadProject(e,p);e.skinType=type;}
+        if(name!=null){var p=new ProjectFile();p.load(fixtures.resolve(name+".cpmproject").toFile()).join();CpmProbeLoader.read(e,p);e.skinType=type;}
         return e;
     }
     private static byte[] publicExport(Editor e,String name) throws Exception {
@@ -58,7 +58,7 @@ public final class CpmProjectBindingProbe {
     }
     private static List<IModelPart> parts(byte[] b) throws IOException {
         var result=new ArrayList<IModelPart>();var in=new ChecksumInputStream(new ByteArrayInputStream(b,1,b.length-1));var h=new IOHelper(in);
-        while(true){var p=h.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,null));if(p==null)continue;if(p instanceof ModelPartEnd)break;result.add(p);}in.checkSum();return result;
+        while(true){var p=h.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,new CpmReadDefinition()));if(p==null)continue;if(p instanceof ModelPartEnd)break;result.add(p);}in.checkSum();return result;
     }
     private static void rawResources() throws Exception {
         var prior=Thread.currentThread().getContextClassLoader();var originals=new URLClassLoader(new URL[]{Path.of(System.getProperty("nclskins.cpm.original")).toUri().toURL()},null);
@@ -76,7 +76,7 @@ public final class CpmProjectBindingProbe {
         for(String name:List.of("atlas","dense-atlas","borrowed","animation"))test(name,()->{
             var e=editor(SkinType.SLIM,name);byte[] b=CpmProjectImportScope.run(e,17,Map.of(),()->compiled(e));var definition=parts(b).stream().filter(ModelPartDefinition.class::isInstance).map(ModelPartDefinition.class::cast).findFirst().orElseThrow();
             var h=new IOHelper();definition.write(h);var rd=h.flip();int count=rd.readVarInt();check(count==1,"authored cube count");var cube=Cube.loadDefinitionCube(rd);check(cube.size.x==3&&cube.size.y==5&&cube.size.z==7&&cube.pos.x==2,"authored geometry");
-            boolean texture=false,animation=false;while(true){var p=rd.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,null));if(p==null)continue;if(p instanceof ModelPartEnd)break;
+            boolean texture=false,animation=false;while(true){var p=rd.readObjectBlock(ModelPartType.VALUES,(t,r)->t.getFactory().create(r,new CpmReadDefinition()));if(p==null)continue;if(p instanceof ModelPartEnd)break;
                 if(p.getType()==ModelPartType.SKIN){texture=true;var w=new IOHelper();p.write(w);var r=w.flip();r.read2s();var ib=r.readImage();ib.doReadImage();var image=ib.getImage();int width=name.contains("atlas")?128:64;check(image.getWidth()==width&&image.getHeight()==width,"full atlas dimensions");
                     try(var zip=new java.util.zip.ZipFile(fixtures.resolve(name+".cpmproject").toFile());var png=zip.getInputStream(zip.getEntry("skin.png"))){var expected=javax.imageio.ImageIO.read(png);check(Arrays.equals(image.getData(),expected.getRGB(0,0,width,width,null,0,width)),"independent complete atlas pixels including far corners");}}
                 if(p.getType()==ModelPartType.ANIMATION_DATA)animation=true;
@@ -115,7 +115,7 @@ public final class CpmProjectBindingProbe {
         test("foreign-template-delegates-once",()->{
             byte[] dep=Files.readAllBytes(output.resolve("authored-template.json"));var owned=editor(SkinType.SLIM,null);var foreign=editor(SkinType.SLIM,null);
             var response=CpmImportFeasibilityProbe.class.getDeclaredField("hosted");response.setAccessible(true);var count=CpmImportFeasibilityProbe.class.getDeclaredField("fakeLoads");count.setAccessible(true);int before=count.getInt(null);
-            response.set(null,dep);try{CpmProjectImportScope.run(owned,17,Map.of(),()->{check(EditorTemplate.load(foreign,new JsonMapImpl(new HashMap<>(Map.of("link","p:synthetic","data",new HashMap<>())))).getCubes().size()==1,"foreign original valid template result");return null;});}finally{response.set(null,null);}
+            response.set(null,dep);try{CpmProjectImportScope.run(owned,17,Map.of(),()->{check(CpmProbeLoader.template(foreign,new JsonMapImpl(new HashMap<>(Map.of("link","p:synthetic","data",new HashMap<>())))).getCubes().size()==1,"foreign original valid template result");return null;});}finally{response.set(null,null);}
             check(count.getInt(null)==before+1,"foreign original loader exactly once");
         });
         test("project-version-and-stale-revision",()->{
@@ -125,7 +125,7 @@ public final class CpmProjectBindingProbe {
             var valid=new ProjectFile();valid.load(fixtures.resolve("canonical.cpmproject").toFile()).join();CpmProjectImportScope.run(e,17,Map.of(),()->{CpmProjectImportScope.loadProject(e,17,valid);compiled(e);return null;});
         });
         test("invalid-upstream-data-typed-cleanup",()->{
-            var e=editor(SkinType.SLIM,null);boolean typed=false;try{CpmProjectImportScope.run(e,17,Map.of("p:synthetic",new byte[]{123}),()->EditorTemplate.load(e,new JsonMapImpl(new HashMap<>(Map.of("link","p:synthetic","data",new HashMap<>())))));}catch(IOException ex){typed=true;}catch(RuntimeException ex){}
+            var e=editor(SkinType.SLIM,null);boolean typed=false;try{CpmProjectImportScope.run(e,17,Map.of("p:synthetic",new byte[]{123}),()->CpmProbeLoader.template(e,new JsonMapImpl(new HashMap<>(Map.of("link","p:synthetic","data",new HashMap<>())))));}catch(IOException ex){typed=true;}catch(RuntimeException ex){}
             check(typed,"malformed actual template produces typed IOException, not raw parser exception");check(!CpmProjectImportScope.owns(e),"malformed factory finally cleanup");
         });
         Files.writeString(output.resolve("binding-cases.json"),new Gson().toJson(cases));
@@ -140,18 +140,18 @@ public final class CpmProjectBindingProbe {
         byte[] dependency=text[0].getBytes(java.nio.charset.StandardCharsets.UTF_8);Files.write(output.resolve("authored-template.json"),dependency);
         var e=editor(SkinType.SLIM,null);var data=new HashMap<String,Object>();data.put("Tint",new HashMap<>(Map.of("value","ff51a2e3")));data.put(com.tom.cpm.shared.editor.template.args.TexEditorArg.NAME,new HashMap<>(Map.of("u",3,"v",5,"ts",2)));
         var json=new JsonMapImpl(new HashMap<>(Map.of("link","p:synthetic","data",data)));
-        try{CpmProjectImportScope.run(e,17,Map.of("p:synthetic",dependency),()->{e.templates.add(EditorTemplate.load(e,json));return null;});}
+        try{CpmProjectImportScope.run(e,17,Map.of("p:synthetic",dependency),()->{e.templates.add(CpmProbeLoader.template(e,json));return null;});}
         catch(Throwable failure){throw new AssertionError("owned prepared template must bypass global loader",failure);}
         var t=e.templates.get(0);t.applyToModel();var cube=t.getCubes().get(0).getCube();check(cube.rgb==0xff51a2e3,"actual nondefault color arg");check(cube.u==18&&cube.v==24&&cube.texSize==2,"nontrivial exact UV texture args");check(t.getTemplateTexture()!=null&&t.getTemplateTexture().getImage().getRGB(63,62)==0xff1234ab,"actual retained author template far-pixel texture");
         check(t.getTemplateDefaultTexture()==e.textures.get(TextureSheetType.SKIN).provider,"merged UV mode uses the actual editor texture, not author texture substitution");
-        CpmProjectImportScope.run(e,17,Map.of("p:synthetic",dependency),()->{var defaultTemplate=EditorTemplate.load(e,new JsonMapImpl(new HashMap<>(Map.of("link","p:synthetic","data",new HashMap<>()))));check(defaultTemplate.getTemplateDefaultTexture().getImage().getRGB(63,62)==0xff1234ab,"unmerged default template texture semantics");return null;});
+        CpmProjectImportScope.run(e,17,Map.of("p:synthetic",dependency),()->{var defaultTemplate=CpmProbeLoader.template(e,new JsonMapImpl(new HashMap<>(Map.of("link","p:synthetic","data",new HashMap<>()))));check(defaultTemplate.getTemplateDefaultTexture().getImage().getRGB(63,62)==0xff1234ab,"unmerged default template texture semantics");return null;});
         var p=new ProjectFile();ProjectIO.saveProject(e,p);var file=output.resolve("upstream-template.cpmproject");p.save(file.toFile()).join();var loaded=new ProjectFile();loaded.load(file.toFile()).join();
         var re=editor(SkinType.SLIM,null);byte[] exported=CpmProjectImportScope.run(re,17,Map.of("p:synthetic",dependency),()->{CpmProjectImportScope.loadProject(re,17,loaded);return compiled(re);});check(re.templates.size()==1,"actual ProjectIO template save/load");
         var definition=parts(exported).stream().filter(ModelPartDefinition.class::isInstance).findFirst().orElseThrow();var written=new IOHelper();definition.write(written);var rd=written.flip();int cubes=rd.readVarInt();for(int i=0;i<cubes;i++)Cube.loadDefinitionCube(rd);boolean found=false;
         while(true){var part=rd.readObjectBlock(ModelPartType.VALUES,(type,reader)->type.getFactory().create(reader,null));if(part==null)continue;if(part instanceof ModelPartEnd)break;if(part.getType()==ModelPartType.TEMPLATE){var h=new IOHelper();part.write(h);var r=h.flip();check(new com.tom.cpm.shared.definition.Link(r).toString().equals("p:synthetic"),"serialized link kind and identity");var args=r.readNextBlock();for(int value:new int[]{0x51,0xa2,0xe3,2,3,5})check(args.read()==value,"independent serialized color and UV arguments");found=true;}}
         check(found,"default compiler serializes real template args without flattening");Files.write(output.resolve("template.payload"),exported);
-        boolean denied=false;try{CpmProjectImportScope.run(e,17,Map.of(),()->EditorTemplate.load(e,json));}catch(CpmProjectImportScope.DependencyRequired ex){denied=ex.link().equals("p:synthetic");}check(denied,"missing dependency requests exact link without global fallback");
-        denied=false;try{CpmProjectImportScope.run(e,17,Map.of("p:other",dependency),()->EditorTemplate.load(e,json));}catch(CpmProjectImportScope.DependencyRequired ex){denied=ex.link().equals("p:synthetic");}check(denied,"mismatched dependency requests exact missing link without global fallback");
+        boolean denied=false;try{CpmProjectImportScope.run(e,17,Map.of(),()->CpmProbeLoader.template(e,json));}catch(CpmProjectImportScope.DependencyRequired ex){denied=ex.link().equals("p:synthetic");}check(denied,"missing dependency requests exact link without global fallback");
+        denied=false;try{CpmProjectImportScope.run(e,17,Map.of("p:other",dependency),()->CpmProbeLoader.template(e,json));}catch(CpmProjectImportScope.DependencyRequired ex){denied=ex.link().equals("p:synthetic");}check(denied,"mismatched dependency requests exact missing link without global fallback");
     }
     public static void main(String[] args) throws Exception {
         fixtures=Path.of(args[0]);output=Path.of(args[1]);Files.createDirectories(output);

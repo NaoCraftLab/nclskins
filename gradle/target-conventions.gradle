@@ -559,11 +559,6 @@ def providerRowClippingTask = tasks.register('verifyProviderRowClipping', JavaEx
 
 def cpmIntegrationTask = tasks.register('verifyCpmIntegration', nclskinsVerifyCpmIntegrationTaskType) {
     group = 'verification'
-    if (spec.compileOnlyOptionalReferences?.cpm) {
-        logger.lifecycle('CPM runtime verification unavailable for {}: compile-only reference', targetId)
-        onlyIf('CPM runtime is available') { false }
-        return
-    }
     dependsOn tasks.named(abiSourceSet.classesTaskName), tasks.named('processResources')
     delegate.resolutionClasspath.from(abiSourceSet.output, sourceSets.main.output, abiSourceSet.compileClasspath)
     delegate.packagedClasspath.from(tasks.named('jar').flatMap { it.archiveFile })

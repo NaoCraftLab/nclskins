@@ -70,7 +70,7 @@ public final class CpmModelMetadataProbe {
         var reader = new IOHelper(new ByteArrayInputStream(actual,1,actual.length-1));
         boolean lock = false, animated = false;
         while (true) {
-            var part = reader.readObjectBlock(ModelPartType.VALUES,(type,block)->type.getFactory().create(block,null));
+            var part = reader.readObjectBlock(ModelPartType.VALUES,(type,block)->type.getFactory().create(block,new CpmReadDefinition()));
             if (part instanceof ModelPartDefinition || part instanceof ModelPartTexture || part instanceof ModelPartUUIDLockout || part instanceof ModelPartAnimation) {
                 var imageParts = part instanceof ModelPartDefinition
                         ? ((com.naocraftlab.skins.compat.cpm.mixin.CpmModelDefinitionPartsAccessor)part).nclskins$modelParts() : List.of(part);
@@ -146,18 +146,59 @@ public final class CpmModelMetadataProbe {
         catch(CpmModelFileConversion.Failure expected) { check(expected.reason()==CpmModelFileConversion.Reason.INVALID_MODEL || expected.reason()==CpmModelFileConversion.Reason.CPM_UNAVAILABLE,"Malformed native image has safe typed failure"); }
         System.out.println("PASS borrowed/cape-only/icon actual chooser; two handles/foreign owner/close/stale/empty and malformed native image");
     }
+    private static void nativeCubeLimit() throws Exception {
+        if (IModelPart.class.getMethod("resolve").getReturnType() != java.util.concurrent.CompletableFuture.class) return;
+        var config = CpmModelConversionProbe.config;
+        var global = config.getEntry(com.tom.cpm.shared.config.ConfigKeys.GLOBAL_SETTINGS);
+        var profile = config.getEntry(com.tom.cpm.shared.config.ConfigKeys.SAFETY_PROFILES).getEntry("metadata");
+        var limit = com.tom.cpm.shared.config.ConfigKeys.MAX_CUBE_COUNT;
+        var key = com.tom.cpm.shared.config.ConfigKeys.SAFETY_PROFILE;
+        String previous = global.getString(key, "medium");
+        var definition = new ModelPartDefinition(Collections.nCopies(17, Cube.newFakeCube()));
+        definition.setOtherParts(List.of());
+        var payload = new ByteArrayOutputStream(); payload.write(83);
+        try (var checksum = new ChecksumOutputStream(payload)) {
+            var writer = new IOHelper(checksum);
+            writer.writeObjectBlock(definition);
+            writer.writeObjectBlock(ModelPartEnd.END);
+        }
+        byte[] source = model(payload.toByteArray(), false);
+        var adapter = new CpmModelFileAdapter();
+        try {
+            global.setString(key, "custom:metadata");
+            limit.setValue(profile, 17);
+            try (var accepted = adapter.admit(new ByteArrayInputStream(source))) {
+                check(accepted.requiredVariant().isEmpty(), "Native cube count at the configured ceiling");
+            }
+            limit.setValue(profile, 16);
+            try (var denied = adapter.admit(new ByteArrayInputStream(source))) {
+                throw new AssertionError("Metadata reader exceeded CPM cube limit");
+            } catch (CpmModelFileConversion.Failure blocked) {
+                check(blocked.reason() == CpmModelFileConversion.Reason.MODEL_UNSUPPORTED, "CPM limit is a typed refusal");
+            }
+        } finally {
+            limit.resetValue(profile);
+            global.setString(key, previous);
+        }
+        System.out.println("PASS exact native metadata cube ceiling and rejection");
+    }
+
     public static void main(String[] args) throws Exception {
         Path fixtures=Path.of(args[0]),output=Path.of(args[1]);Files.createDirectories(output);
         CpmModelConversionProbe.main(new String[]{fixtures.toString(),output.resolve("host").toString(),"environment-only"});
+        nativeCubeLimit();
         byte[] animated = Files.readAllBytes(fixtures.resolveSibling("project-binding/animation.payload"));
         var animationReader = new IOHelper(new ByteArrayInputStream(animated,1,animated.length-1));
         while (true) {
-            var part = animationReader.readObjectBlock(ModelPartType.VALUES,(type,block)->type.getFactory().create(block,null));
+            var part = animationReader.readObjectBlock(ModelPartType.VALUES,(type,block)->type.getFactory().create(block,new CpmReadDefinition()));
             if (part instanceof ModelPartDefinition) animation = ((com.naocraftlab.skins.compat.cpm.mixin.CpmModelDefinitionPartsAccessor)part).nclskins$modelParts()
                     .stream().filter(ModelPartAnimation.class::isInstance).findFirst().orElse(null);
             if (part instanceof ModelPartEnd) break;
         }
         check(animation != null, "Independent retained upstream custom-animation fixture present");
+        try (var admitted = new CpmModelFileAdapter().admit(new ByteArrayInputStream(model(animated,false)))) {
+            check(admitted.requiredVariant().isPresent(), "Actual native definition admitted for metadata");
+        }
         byte[] ordinary=Files.readAllBytes(fixtures.resolve("classic-base.png"));
         new com.naocraftlab.skins.runtime.CpmCallerHarness(new CpmModelFileAdapter(),ordinary).ordinary(fixtures.resolve("classic-base.png"));
         controls(fixtures,output);

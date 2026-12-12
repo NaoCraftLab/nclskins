@@ -9,6 +9,4 @@ if (targetSpec.loader.id == 'forge') {
     dependencies.add(nclskinsCpmCompileConfiguration, compileDependency)
 }
 
-if (compileTarget == targetSpec.id) {
-    dependencies.add('testRuntimeOnly', compileDependency)
-}
+dependencies.add('testRuntimeOnly', compileDependency)

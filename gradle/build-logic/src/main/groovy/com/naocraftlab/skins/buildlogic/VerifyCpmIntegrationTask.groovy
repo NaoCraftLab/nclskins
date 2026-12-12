@@ -27,10 +27,6 @@ abstract class VerifyCpmIntegrationTask extends DefaultTask {
         compiled.mkdirs()
         File probe = probeDirectory.get().asFile
         List<File> sources = project.fileTree(new File(probe, 'java')).matching { include '**/*.java' }.files.sort { it.path }
-        String libraries = probeClasspath.asPath + File.pathSeparator + resolutionClasspath.asPath
-        int result = ToolProvider.systemJavaCompiler.run(null, System.out, System.err,
-                (['--release', '17', '-classpath', libraries, '-d', compiled.path] + sources*.path) as String[])
-        if (result != 0) throw new IllegalStateException('CPM Mixin probe compilation failed')
         List<File> inputs = resolutionClasspath.files.findAll { it.exists() }.toList()
         List<File> cpm = inputs.findAll { File file ->
             file.isFile() && file.name.endsWith('.jar') && new ZipFile(file).withCloseable { zip ->
@@ -38,6 +34,14 @@ abstract class VerifyCpmIntegrationTask extends DefaultTask {
             }
         }
         if (cpm.size() != 1) throw new IllegalStateException('Expected one pinned CPM compile API')
+        String links = new ZipFile(cpm.first()).withCloseable { zip ->
+            zip.getEntry('com/tom/cpm/shared/editor/project/ProjectReader.class') ? 'asynchronous-links' : 'synchronous-links'
+        }
+        sources.add(new File(probe, "fixtures/${links}/java/com/naocraftlab/skins/buildlogic/probe/CpmProbeLoader.java"))
+        String libraries = probeClasspath.asPath + File.pathSeparator + resolutionClasspath.asPath
+        int result = ToolProvider.systemJavaCompiler.run(null, System.out, System.err,
+                (['--release', '17', '-classpath', libraries, '-d', compiled.path] + sources*.path) as String[])
+        if (result != 0) throw new IllegalStateException('CPM Mixin probe compilation failed')
         List<File> runtimeMixins = inputs.findAll { it.name.contains('sponge-mixin') || it.name.startsWith('mixinextras-') }
         List<File> hostClasspath = [compiled, work, new File(probe, 'resources')] + runtimeMixins + probeClasspath.files + inputs
         runProbe(work, 'texture-registration-ownership', hostClasspath, 'TextureRegistrationOwnershipProbe', [])
@@ -59,7 +63,7 @@ abstract class VerifyCpmIntegrationTask extends DefaultTask {
         new File(work, 'project-binding.json').text = groovy.json.JsonOutput.toJson([
                 required: true, package: 'com.naocraftlab.skins.compat.cpm.mixin',
                 plugin: 'com.naocraftlab.skins.compat.cpm.CpmMixinPlugin', compatibilityLevel: 'JAVA_17',
-                client: ['CpmProjectExporterInvoker', 'CpmProjectExporterMixin', 'CpmProjectTemplateMixin', 'CpmProjectTextureMixin'],
+                client: ['CpmProjectExporterInvoker', 'CpmProjectExporterMixin', 'CpmProjectTemplateMixin', 'CpmProjectAsyncTemplateMixin', 'CpmProjectTextureMixin'],
                 injectors: [defaultRequire: 1]])
         runProbe(work, 'project-binding-transform', hostClasspath, 'CpmProjectTransformProbe', [projectTransforms.absolutePath])
         File defaultsHost = new File(work, 'project-defaults-host'); defaultsHost.mkdirs()
@@ -200,11 +204,15 @@ abstract class VerifyCpmIntegrationTask extends DefaultTask {
         new File(work, 'preview-resource-binding.json').text = groovy.json.JsonOutput.toJson([
                 required: true, package: 'com.naocraftlab.skins.compat.cpm.mixin',
                 plugin: 'com.naocraftlab.skins.compat.cpm.CpmMixinPlugin', compatibilityLevel: 'JAVA_17',
-                client: ['CpmAnimatedTextureMixin', 'CpmDefinitionResourceMixin'], injectors: [defaultRequire: 1]])
+                client: ['CpmAnimatedTextureMixin', 'CpmDefinitionResourceMixin', 'CpmResolutionMixin'], injectors: [defaultRequire: 1]])
         runProbe(work, 'preview-resource-transform', hostClasspath, 'CpmPreviewResourceTransformProbe',
                 [previewResourceTransforms.absolutePath])
         runProbe(work, 'preview-resource-server', hostClasspath, 'CpmPreviewResourceTransformProbe',
                 [previewResourceTransforms.absolutePath, 'server'])
+        for (String mutation : ['missing', 'duplicate']) {
+            runProbe(work, 'preview-resource-' + mutation, hostClasspath, 'CpmPreviewResourceTransformProbe',
+                    [new File(work, mutation).absolutePath, mutation])
+        }
         String rawFamily = appearanceFamily == 'identifier' ? null : appearanceFamily
         if (rawFamily != null) {
             runProbe(work, 'preview-scope', hostClasspath, 'CpmPreviewScopeProbe', [rawFamily]);

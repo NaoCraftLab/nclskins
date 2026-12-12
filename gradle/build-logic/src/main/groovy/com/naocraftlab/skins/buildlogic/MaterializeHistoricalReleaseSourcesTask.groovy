@@ -46,7 +46,7 @@ abstract class MaterializeHistoricalReleaseSourcesTask extends DefaultTask {
         File existing = existingAssetsDirectory.get().asFile
         AssembleReleaseTask.validateExistingAssetSet(existing, currentCatalog, version)
 
-        List<Map> historicalTargets = CatalogTools.releaseTargets(currentCatalog).findAll { Map target ->
+        List<Map> historicalTargets = CatalogTools.unplannedReleaseTargets(currentCatalog, version).findAll { Map target ->
             new File(existing, AssembleReleaseTask.artifactName(target, version)).isFile()
         }
         String pluginName = currentCatalog.serverPlugin.artifact.toString()
@@ -79,7 +79,7 @@ abstract class MaterializeHistoricalReleaseSourcesTask extends DefaultTask {
             Map taggedCatalog = CatalogTools.loadCatalog(worktree)
             validateTaggedCatalog(worktree, taggedCatalog)
 
-            List<String> missingHistoricalProduction = CatalogTools.releaseTargets(taggedCatalog)
+            List<String> missingHistoricalProduction = CatalogTools.unplannedReleaseTargets(taggedCatalog, version)
                     .collect { Map target -> AssembleReleaseTask.artifactName(target, version) }
                     .findAll { String name -> !new File(existing, name).isFile() }
             if (!missingHistoricalProduction.isEmpty()) {

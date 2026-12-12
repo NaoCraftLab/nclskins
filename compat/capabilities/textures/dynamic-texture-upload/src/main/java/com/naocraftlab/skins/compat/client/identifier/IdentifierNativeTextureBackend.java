@@ -1,6 +1,7 @@
 package com.naocraftlab.skins.compat.client.identifier;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.naocraftlab.skins.client.NativeTextureRegistration;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
@@ -32,28 +33,17 @@ final class IdentifierNativeTextureBackend {
         }
         DynamicTexture registered = texture;
         return () -> {
-            if (manager.getTexture(location) == registered) manager.release(location);
+            if (((RegisteredTextureAccess) manager).nclskins$isRegistered(location, registered)) {
+                manager.release(location);
+            }
         };
     }
 
-    static Download download(Minecraft minecraft, Identifier location, Path staged, String sentinel) {
+    static CompletableFuture<?> download(Minecraft minecraft, Identifier location, Path staged,
+            String sentinel, NativeTextureRegistration ownership) {
         var manager = minecraft.getTextureManager();
-        var access = (TextureRegistrationAccess) manager;
-        var ownership = new TextureRegistrationAccess.Ownership(location);
-        var downloader = new SkinTextureDownloader(minecraft.getProxy(), manager, command -> minecraft.execute(() -> {
-            var previous = access.nclskins$textureRegistration(ownership);
-            try {
-                command.run();
-            } finally {
-                access.nclskins$textureRegistration(previous);
-            }
-        }));
-        return new Download(downloader.downloadAndRegisterSkin(location, staged, sentinel, true), () -> {
-            var registered = ownership.texture();
-            if (registered != null && access.nclskins$isRegistered(location, registered)) manager.release(location);
-        });
-    }
-
-    record Download(CompletableFuture<?> ready, Runnable release) {
+        var downloader = new SkinTextureDownloader(minecraft.getProxy(), manager, minecraft);
+        ((SkinTextureRegistrationOwner) downloader).nclskins$textureRegistration(ownership);
+        return downloader.downloadAndRegisterSkin(location, staged, sentinel, true);
     }
 }

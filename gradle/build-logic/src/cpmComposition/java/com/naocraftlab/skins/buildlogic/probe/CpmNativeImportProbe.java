@@ -125,7 +125,7 @@ public final class CpmNativeImportProbe {
                 if (part != com.tom.cpm.shared.model.PlayerModelParts.CUSTOM_PART)
                     nativeEditor.elements.add(new com.tom.cpm.shared.editor.elements.ModelElement(nativeEditor,
                             com.tom.cpm.shared.editor.elements.ElementType.ROOT_PART, part));
-            com.tom.cpm.shared.editor.project.ProjectIO.loadProject(nativeEditor, nativeProject);
+            CpmProbeLoader.read(nativeEditor, nativeProject);
             check(nativeEditor.skinType == (pairs ? SkinType.UNKNOWN : SkinType.SLIM), "Actual raw ProjectIO metadata");
             String hash = com.naocraftlab.skins.runtime.CpmCallerHarness.saveThroughRuntime(new CpmModelFileAdapter(), bundled,
                     source, fixtures.resolve("slim-base.png"), dir.resolve("library"), variant,
@@ -146,7 +146,7 @@ public final class CpmNativeImportProbe {
             check(tee.read() == 83, "Native project carrier header");
             var checksum = new com.tom.cpm.shared.io.ChecksumInputStream(tee); var parts = new IOHelper(checksum);
             while (true) {
-                var part = parts.readObjectBlock(ModelPartType.VALUES, (type, block) -> type.getFactory().create(block, null));
+                var part = parts.readObjectBlock(ModelPartType.VALUES, (type, block) -> type.getFactory().create(block, new CpmReadDefinition()));
                 if (part instanceof com.tom.cpm.shared.parts.ModelPartEnd) break;
             }
             checksum.checkSum();

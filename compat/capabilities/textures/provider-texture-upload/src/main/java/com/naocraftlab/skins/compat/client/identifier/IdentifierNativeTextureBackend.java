@@ -1,15 +1,16 @@
 package com.naocraftlab.skins.compat.client.identifier;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import com.naocraftlab.skins.compat.client.identifier.mixin.TextureManagerProviderAccessor;
+import com.naocraftlab.skins.client.NativeTextureRegistration;
 import com.naocraftlab.skins.compat.client.identifier.mixin.TextureManagerEntryProviderAccessor;
-import net.minecraft.client.renderer.texture.TextureManager;
-import net.minecraft.client.renderer.texture.TextureProvider;
+import com.naocraftlab.skins.compat.client.identifier.mixin.TextureManagerProviderAccessor;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.texture.TextureProvider;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 
@@ -52,12 +53,17 @@ final class IdentifierNativeTextureBackend {
                 && access.ncl$getProvider() == provider;
     }
 
-    static Download download(Minecraft minecraft, Identifier location, Path staged, String sentinel) {
+    static CompletableFuture<?> download(Minecraft minecraft, Identifier location, Path staged,
+            String sentinel, NativeTextureRegistration ownership) {
         var downloader = new FeatureSkinTextureDownloader(
                 minecraft.getProxy(), minecraft.getTextureManager(), minecraft, location);
-        return new Download(downloader.downloadAndRegisterSkin(location, staged, sentinel, true), downloader::close);
-    }
-
-    record Download(CompletableFuture<?> ready, Runnable release) {
+        Runnable release = () -> {
+            if (minecraft.isSameThread()) downloader.close();
+            else minecraft.execute(downloader::close);
+        };
+        return downloader.downloadAndRegisterSkin(location, staged, sentinel, true).whenComplete((ignored, failure) -> {
+            if (failure == null) ownership.acquire(() -> {}, release, release);
+            else release.run();
+        });
     }
 }

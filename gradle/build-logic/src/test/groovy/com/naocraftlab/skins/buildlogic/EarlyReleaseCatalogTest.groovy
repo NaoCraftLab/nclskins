@@ -82,6 +82,24 @@ class EarlyReleaseCatalogTest {
         assertEquals(['26.4-pre.3'], UpdateCatalogSite.nativeRuntimeVersions(target))
     }
 
+    @Test
+    void patchListsOnlyFinalFabricOnBothPlatforms() {
+        Map catalog = earlyCatalog()
+        Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')
+        Map item = AssembleReleaseTask.publicationTarget(catalog, target,
+                [version: '1.3.3', channel: 'release'], [:], [:])
+        Map manifest = [platforms: catalog.mod.platforms, releaseNotes: [text: 'Fix']]
+        assertEquals(['26.4'], PublicationSupport.modrinthMetadata(manifest, item).game_versions)
+        assertEquals(['26.4', 'Fabric', 'Client', 'Server', 'Java 25'],
+                PublicationSupport.curseForgeMetadata(manifest, item).gameVersionNames)
+        assertFalse(item.containsKey('releaseStage') || item.containsKey('runtimeVersion'))
+        assertTrue(PublicationSupport.validPublicationGameVersions(item))
+        assertFalse(PublicationSupport.validPublicationGameVersions(item + [gameVersions: ['26.4', '26.4-rc-2']]))
+        assertFalse(PublicationSupport.validPublicationGameVersions(item + [releaseStage: 'early',
+                runtimeVersion: '26.4-pre.3', gameVersions: ['26.4-pre-3']]))
+        assertEquals('26.4-pre-3', CatalogTools.minecraftCompileVersion(target))
+    }
+
     private Map earlyCatalog() {
         Map catalog = CatalogTools.loadCatalog(repository)
         Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')

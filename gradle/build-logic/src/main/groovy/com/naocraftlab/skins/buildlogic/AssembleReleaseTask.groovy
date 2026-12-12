@@ -100,7 +100,7 @@ abstract class AssembleReleaseTask extends DefaultTask {
                     sourceCommit: ReleaseSelection.git(repository, ['rev-parse', 'HEAD']).trim(),
                     baseTag: null,
                     paths: [],
-                    targetIds: CatalogTools.releaseTargets(catalog).collect { it.id.toString() },
+                    targetIds: CatalogTools.unplannedReleaseTargets(catalog, metadata.version.toString()).collect { it.id.toString() },
                     reasons: [:]
             ]
         }
@@ -122,7 +122,7 @@ abstract class AssembleReleaseTask extends DefaultTask {
         Set<String> selectedIds = selection.targetIds as Set<String>
         List<Map> publicationTargets = []
         List<Map> assets = []
-        CatalogTools.releaseTargets(catalog)
+        CatalogTools.unplannedReleaseTargets(catalog, metadata.version.toString())
                 .findAll { selectedIds.contains(it.id.toString()) }
                 .each { Map target ->
             String name = artifactName(target, metadata.version.toString())
@@ -207,7 +207,7 @@ abstract class AssembleReleaseTask extends DefaultTask {
             throw new IllegalStateException(
                     "Existing GitHub release asset directory is missing or unsafe: ${directory}")
         }
-        Set<String> allowed = CatalogTools.releaseTargets(catalog)
+        Set<String> allowed = CatalogTools.unplannedReleaseTargets(catalog, version)
                 .collect { artifactName(it as Map, version) } as Set<String>
         allowed.add("nclskins-plugin-${version}.jar".toString())
         directory.eachFile { File file ->
@@ -234,7 +234,7 @@ abstract class AssembleReleaseTask extends DefaultTask {
 
     static Set<String> expectedHistoricalSourceNames(
             File existingDirectory, Map catalog, String version) {
-        Set<String> expected = CatalogTools.releaseTargets(catalog).findAll { Map target ->
+        Set<String> expected = CatalogTools.unplannedReleaseTargets(catalog, version).findAll { Map target ->
             new File(existingDirectory, artifactName(target, version)).isFile()
         }.collect { Map target -> sourceArtifactName(target, version) } as Set<String>
         String pluginName = catalog.serverPlugin.artifact.toString()
@@ -246,8 +246,8 @@ abstract class AssembleReleaseTask extends DefaultTask {
         expected
     }
 
-    static List<String> publicationGameVersions(Map target) {
-        if (CatalogTools.isEarlyReleaseTarget(target)) {
+    static List<String> publicationGameVersions(Map target, String version = null) {
+        if (CatalogTools.isEarlyReleaseTarget(target) && version != CatalogTools.CPM_PATCH_RELEASE) {
             return [CatalogTools.minecraftCompileVersion(target)]
         }
         target.compatibility instanceof Map
@@ -256,17 +256,19 @@ abstract class AssembleReleaseTask extends DefaultTask {
     }
 
     static Map publicationTarget(Map catalog, Map target, Map release, Map asset, Map sourcesAsset) {
-        boolean standalone = CatalogTools.standaloneReferenceTarget(target)
+        boolean references = CatalogTools.standaloneReferenceTarget(target)
+        boolean standalone = references && release.version == StandaloneBackfill.VERSION
         if (!CatalogTools.releaseTargets(catalog, release.version.toString()).contains(target)) {
             throw new IllegalArgumentException(
                     "${target.id}: non-release-eligible target cannot enter publication metadata")
         }
         String loader = target.loader.id.toString()
-        List<String> gameVersions = publicationGameVersions(target)
+        List<String> gameVersions = publicationGameVersions(target, release.version.toString())
         List<Map> modrinthDependencies = []
         List<Map> curseForgeDependencies = []
         (catalog.publicationDependencies as Map).values().findAll { Object raw ->
-            (raw as Map).loaders.contains(loader) && !(standalone && target.compileOnlyOptionalReferences.containsKey(raw.modId))
+            (raw as Map).loaders.contains(loader) && !(references &&
+                    (target.compileOnlyOptionalReferences.containsKey(raw.modId) || (standalone && raw.modId == 'cpm')))
         }.each { Object raw ->
             Map dependency = raw as Map
             modrinthDependencies.add([
@@ -294,7 +296,7 @@ abstract class AssembleReleaseTask extends DefaultTask {
                 sourcesAsset : sourcesAsset
         ]
         if (standalone) publication.releaseNotes = StandaloneBackfill.DISCLOSURE
-        if (CatalogTools.isEarlyReleaseTarget(target)) {
+        if (CatalogTools.isEarlyReleaseTarget(target) && release.version != CatalogTools.CPM_PATCH_RELEASE) {
             publication.releaseStage = target.releaseStage
             publication.runtimeVersion = target.minecraft.runtimeVersion
         }

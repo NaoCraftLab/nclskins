@@ -11,6 +11,10 @@ public final class OwnedCpmDefinition extends ModelDefinition {
     private final EffectiveSkinSource source;
     private volatile boolean retired;
     private boolean scheduled;
+    private boolean entered;
+    private boolean returned;
+    private boolean awaitingTerminal;
+    private boolean finished;
     private volatile ModelLoadingState publishedState;
     private volatile Throwable failure;
     private volatile Thread cleanupThread;
@@ -60,6 +64,10 @@ public final class OwnedCpmDefinition extends ModelDefinition {
     public EffectiveSkinSource source() { return source; }
 
     @Override public void startResolve() {
+        startResolve(ModelDefinitionLoader.THREAD_POOL);
+    }
+
+    void startResolve(java.util.concurrent.Executor executor) {
         synchronized (this) {
             if (scheduled || retired || failure != null || !source.active()) return;
             scheduled = true;
@@ -68,21 +76,50 @@ public final class OwnedCpmDefinition extends ModelDefinition {
             publishedState = ModelLoadingState.RESOLVING;
         }
         try {
-            ModelDefinitionLoader.THREAD_POOL.execute(() -> {
+            executor.execute(() -> {
+                synchronized (this) { entered = true; }
                 try {
                     if (!retired && source.active()) super.resolveAll();
-                } catch (java.io.IOException | RuntimeException failure) { setError(failure); }
+                } catch (Exception failure) { setError(failure); }
                 catch (Error failure) { setError(failure); throw failure; }
-                finally {
-                    if (failure == null) publishedState = super.getResolveState();
-                    release();
-                }
+                finally { finishResolution(true); }
             });
         } catch (RuntimeException | Error rejected) {
+            synchronized (this) {
+                if (entered) throw rejected;
+            }
             cleanup();
-            release();
+            finishResolution(true);
             throw rejected;
         }
+    }
+
+    public void retainResolution(java.util.concurrent.CompletableFuture<?> terminal) {
+        synchronized (this) {
+            if (!entered || returned) return;
+            awaitingTerminal = true;
+        }
+        terminal.whenComplete((ignored, error) -> {
+            try {
+                if (error != null) setError(error);
+            } finally { finishResolution(false); }
+        });
+    }
+
+    private void finishResolution(boolean caller) {
+        synchronized (this) {
+            if (caller) returned = true;
+            else awaitingTerminal = false;
+            if (!returned || awaitingTerminal || finished) return;
+            finished = true;
+            if (!retired && source.active()) publishedState = failure == null ? super.getResolveState() : errorState();
+        }
+        release();
+    }
+
+    private ModelLoadingState errorState() {
+        return failure instanceof com.tom.cpm.shared.definition.SafetyException
+                ? ModelLoadingState.SAFETY_BLOCKED : ModelLoadingState.ERRORRED;
     }
 
     @Override public ModelLoadingState getResolveState() {
@@ -92,12 +129,13 @@ public final class OwnedCpmDefinition extends ModelDefinition {
     }
     @Override public Throwable getError() { return failure == null ? super.getError() : failure; }
     @Override public void setError(Throwable error) {
-        if (error instanceof java.util.concurrent.ExecutionException
-                || error instanceof com.google.common.util.concurrent.UncheckedExecutionException) error = error.getCause();
+        while ((error instanceof java.util.concurrent.ExecutionException
+                || error instanceof java.util.concurrent.CompletionException
+                || error instanceof com.google.common.util.concurrent.UncheckedExecutionException)
+                && error.getCause() != null) error = error.getCause();
         synchronized (this) {
-            failure = error;
-            publishedState = error instanceof com.tom.cpm.shared.definition.SafetyException
-                    ? ModelLoadingState.SAFETY_BLOCKED : ModelLoadingState.ERRORRED;
+            if (failure == null) failure = error;
+            if (!scheduled || finished) publishedState = errorState();
         }
         freeIfUnused();
     }

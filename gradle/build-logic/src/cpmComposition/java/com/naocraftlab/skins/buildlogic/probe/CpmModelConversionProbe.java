@@ -52,6 +52,7 @@ public final class CpmModelConversionProbe {
     private static volatile Runnable clientRead = () -> {};
     private static boolean callerAdmission;
     private static GuardedLoader loader;
+    static com.tom.cpl.config.ModConfigFile config;
     private static final IImageIO IMAGE_IO = new IImageIO() {
         public Image read(File file) { throw forbidden(); }
         public Image read(InputStream input) throws IOException { return image(javax.imageio.ImageIO.read(input)); }
@@ -66,9 +67,9 @@ public final class CpmModelConversionProbe {
         }
     };
     private static AssertionError forbidden() { forbidden++;return new AssertionError("Forbidden model effect"); }
-    private static class GuardedLoader extends ModelDefinitionLoader<Object> {
+    private static class GuardedLoader extends CpmProbeLoader<Object> {
         GuardedLoader() { super(p->{throw forbidden();},p->{throw forbidden();},p->{throw forbidden();}); }
-        @Override public InputStream load(Link l,ResourceEncoding e,ModelDefinition d) { throw forbidden(); }
+        @Override byte[] resource(Link l,ResourceEncoding e,ModelDefinition d) { throw forbidden(); }
         @Override public void putLocalResource(Link l,byte[] d) { throw forbidden(); }
         @Override public ModelDefinition loadModel(String s,Player<?> p) { throw forbidden(); }
         @Override public ModelDefinition loadModel(byte[] s,Player<?> p) { throw forbidden(); }
@@ -78,6 +79,8 @@ public final class CpmModelConversionProbe {
     private static <T> T environment(Class<T> type) {
         return (T)Proxy.newProxyInstance(type.getClassLoader(),new Class<?>[]{type},(proxy,method,args)->switch(method.getName()) {
             case "getImageIO" -> IMAGE_IO;
+            case "getConfig" -> config;
+            case "getConnectedServer" -> null;
             case "getDefinitionLoader" -> { clientRead.run(); yield loader; }
             case "getVersionCheck" -> null;
             default -> throw forbidden();
@@ -512,6 +515,9 @@ public final class CpmModelConversionProbe {
             System.out.println("PASS staging I/O category, source close and sanitized failure assertions=" + assertions);
             return;
         }
+        config = new com.tom.cpl.config.ModConfigFile(output.resolve("metadata-config.json").toFile()) {
+            @Override public void save() { throw forbidden(); }
+        };
         MinecraftObjectHolder.setCommonObject(environment(MinecraftCommonAccess.class));
         MinecraftObjectHolder.setClientObject(environment(MinecraftClientAccess.class));loader=new GuardedLoader();
         if (args.length > 2 && args[2].equals("environment-only")) return;
