@@ -219,7 +219,7 @@ final class MetadataRenderer {
         (catalog.optionalDependencies as Map).each { Object dependencyId, Object declaration ->
             String predicate = CatalogTools.optionalDependencyPredicate(
                     catalog, target, dependencyId.toString())
-            if (version == CatalogTools.CPM_PATCH_RELEASE && CatalogTools.standaloneReferenceTarget(target) &&
+            if (CatalogTools.isCpmPatchRelease(version) && CatalogTools.standaloneReferenceTarget(target) &&
                     target.compileOnlyOptionalReferences.containsKey(dependencyId)) return
             if (predicate == null) return
             lines.addAll([

@@ -14,6 +14,7 @@ import org.joml.Quaternionf;
 
 
 public final class LivePreviewRenderer extends PictureInPictureRenderer<LivePreviewRenderState> {
+    private boolean closed;
     private final java.util.Set<com.naocraftlab.skins.client.ScreenOwnedRenderTarget> targets =
             java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     private final com.naocraftlab.skins.client.ScreenOwnedRenderTarget legacyTarget =
@@ -25,13 +26,17 @@ public final class LivePreviewRenderer extends PictureInPictureRenderer<LivePrev
 
     @Override public void prepare(LivePreviewRenderState state,
             net.minecraft.client.gui.render.state.GuiRenderState guiRenderState, int guiScale) {
+        if (closed) throw new IllegalStateException("Dispatcher is closed");
         if (!state.previewContext().current()) return;
         var target = state.target() == null ? legacyTarget : state.target();
         try {
-            var renderer = target.acquire(this, () -> {
-                targets.add(target);
-                return new TargetRenderer(bufferSource);
-            }, TargetRenderer.class);
+            var context = state.target() != null && state.previewContext().trackedImage()
+                    ? BakedPreviewTarget.context(guiRenderState) : null;
+            Object owner = context == null ? this : context;
+            if (context == null) targets.add(target);
+            var renderer = context == null
+                    ? target.acquire(this, () -> new TargetRenderer(bufferSource), TargetRenderer.class)
+                    : context.acquire(target, () -> new TargetRenderer(bufferSource), TargetRenderer.class);
             com.naocraftlab.skins.compat.client.identifier.preview.PreviewConsumerFrame.retain(target);
             renderer.candidate = null;
             renderer.prepare(state, guiRenderState, guiScale);
@@ -40,7 +45,7 @@ public final class LivePreviewRenderer extends PictureInPictureRenderer<LivePrev
             var candidate = renderer.candidate;
             if (candidate != null) state.previewContext().displayed(
                     new com.naocraftlab.skins.client.PreviewModelFrames.Body(candidate.status(),
-                            () -> target.owns(this, renderer) && candidate.current().getAsBoolean()));
+                            () -> target.owns(owner, renderer) && candidate.current().getAsBoolean()));
         } catch (RuntimeException | Error failure) {
             state.previewContext().captured(false);
             state.previewContext().displayed(new com.naocraftlab.skins.client.PreviewModelFrames.Body(
@@ -55,6 +60,8 @@ public final class LivePreviewRenderer extends PictureInPictureRenderer<LivePrev
     }
     @Override protected String getTextureLabel() { return "NCL Skins live preview dispatcher"; }
     @Override public void close() {
+        if (closed) return;
+        closed = true;
         for (var target : new java.util.ArrayList<>(targets)) target.release(this);
         targets.clear(); legacyTarget.close(); super.close();
     }

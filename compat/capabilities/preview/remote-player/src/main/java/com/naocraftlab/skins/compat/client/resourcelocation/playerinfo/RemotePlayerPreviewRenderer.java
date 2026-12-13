@@ -365,7 +365,7 @@ public final class RemotePlayerPreviewRenderer implements PreviewRenderer<GuiGra
             gallery.observeBody(status -> { retireGallerySlots(); bodyObserver.accept(status); });
         }
         var owner = gallery;
-        var candidate = owner.prepare(source, demand, cpm, minecraft.level != null && minecraft.player != null, candidateCurrent);
+        var candidate = owner.prepareImmediate(source, demand, cpm, minecraft.level != null && minecraft.player != null, candidateCurrent);
         if (candidate == null || closed || gallery != owner || bodyPreparationGeneration != generation) return false;
         retireGallerySlots();
         if (closed || gallery != owner || !owner.retains(candidate) || closed || gallery != owner

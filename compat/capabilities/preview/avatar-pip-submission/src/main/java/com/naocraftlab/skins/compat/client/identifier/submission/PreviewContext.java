@@ -13,6 +13,7 @@ public final class PreviewContext {
     private final PlayerSkin skin;
     private final ItemStack chestEquipment;
     private final java.util.function.BooleanSupplier current;
+    private final boolean trackedImage;
     private final java.util.function.Consumer<com.naocraftlab.skins.client.PreviewModelFrames.Body> displayed;
     private java.util.function.Function<net.minecraft.client.renderer.entity.state.AvatarRenderState,
             com.naocraftlab.skins.client.PreviewModelFrames.Lease> capture;
@@ -40,6 +41,8 @@ public final class PreviewContext {
             PlayerSkin skin,
             ItemStack chestEquipment, java.util.function.BooleanSupplier current,
             java.util.function.Consumer<com.naocraftlab.skins.client.PreviewModelFrames.Body> displayed) {
+        this.trackedImage = displayed instanceof com.naocraftlab.skins.client.PreviewModelFrames.Completion image
+                && image.requiresConsumption();
         this.displayed = displayed instanceof com.naocraftlab.skins.client.PreviewModelFrames.Completion completion
                 ? com.naocraftlab.skins.compat.client.identifier.preview.PreviewConsumerFrame.afterConsumption(completion)
                 : Objects.requireNonNull(displayed);
@@ -51,6 +54,7 @@ public final class PreviewContext {
     }
 
     public boolean current() { return current.getAsBoolean(); }
+    boolean trackedImage() { return trackedImage; }
 
     public void displayed(com.naocraftlab.skins.client.PreviewModelFrames.Body body) {
         if (captured != null) return;

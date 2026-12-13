@@ -246,7 +246,7 @@ abstract class AssembleReleaseTask extends DefaultTask {
     }
 
     static List<String> publicationGameVersions(Map target, String version = null) {
-        if (CatalogTools.isEarlyReleaseTarget(target) && version != CatalogTools.CPM_PATCH_RELEASE) {
+        if (CatalogTools.isEarlyReleaseTarget(target) && !CatalogTools.isCpmPatchRelease(version)) {
             return [CatalogTools.minecraftCompileVersion(target)]
         }
         target.compatibility instanceof Map
@@ -297,7 +297,7 @@ abstract class AssembleReleaseTask extends DefaultTask {
                 sourcesAsset : sourcesAsset
         ]
         if (standalone) publication.releaseNotes = StandaloneBackfill.DISCLOSURE
-        if (CatalogTools.isEarlyReleaseTarget(target) && release.version != CatalogTools.CPM_PATCH_RELEASE) {
+        if (CatalogTools.isEarlyReleaseTarget(target) && !CatalogTools.isCpmPatchRelease(release.version)) {
             publication.releaseStage = target.releaseStage
             publication.runtimeVersion = target.minecraft.runtimeVersion
         }

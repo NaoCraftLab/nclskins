@@ -14,6 +14,8 @@ import com.naocraftlab.skins.client.OuterLayerPart;
 import com.naocraftlab.skins.client.PersonalSkinCatalog;
 import com.naocraftlab.skins.client.PlayerAppearanceSink;
 import com.naocraftlab.skins.client.PlayerAppearanceSink.CapeSource;
+import com.naocraftlab.skins.client.EditorPreviewSession;
+import com.naocraftlab.skins.client.PreviewAccessories;
 import com.naocraftlab.skins.client.PreviewRenderer;
 import com.naocraftlab.skins.client.ScreenDestination;
 import com.naocraftlab.skins.client.ServerAppearanceRefreshNotifier;
@@ -89,6 +91,8 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -1043,6 +1047,148 @@ final class ClientRuntimeTest {
         assertTrue(runtime.snapshot().editor().isEmpty());
         assertEquals(0, operations.applyCalls);
         runtime.close();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void providersCpmCompositionSettlesAcrossHeadlessHostFrames(boolean cpmFirst) {
+        var operations = new FakeOperations();
+        var cape = operations.providers.cape().enable(BuiltinProvider.OPTIFINE)
+                .observeOptifine(new ProviderCape("synthetic-cape", "b".repeat(64))).initializeCpm();
+        cape = cape.move(cpmFirst ? BuiltinProvider.CPM : BuiltinProvider.OPTIFINE, -1)
+                .move(cpmFirst ? BuiltinProvider.CPM : BuiltinProvider.OPTIFINE, -1)
+                .move(cpmFirst ? BuiltinProvider.CPM : BuiltinProvider.OPTIFINE, -1);
+        operations.providers = new AppearanceProviders(operations.providers.skin(), cape);
+        assertEquals(cpmFirst ? BuiltinProvider.CPM : BuiltinProvider.OPTIFINE, cape.order().get(0));
+        try (var runtime = runtime(operations, Runnable::run, Optional.empty());
+                var sessions = new EditorPreviewSession.Gallery()) {
+            runtime.useSkinExtensionEnvironmentSource(() -> new com.naocraftlab.skins.client.SkinExtensionEnvironmentSource.Snapshot(1, Map.of(), true));
+            runtime.initialize();
+            runtime.dispatchWidget("gallery.providers");
+            runtime.dispatchWidget("providers.tab.CAPE");
+            var host = new ProvidersAccessoryHost(runtime, sessions);
+
+            var initial = host.view();
+            assertFalse(initial.previews().get(0).nativeAccessories());
+            assertTrue(initial.previews().get(0).capeId().isPresent());
+            assertFalse(initial.widget("providers.row.CPM").orElseThrow().activationEnabled());
+            host.frame();
+            assertFalse(host.view().widget("providers.row.CPM").orElseThrow().activationEnabled());
+            var oldSlot = host.selected;
+            var oldCallback = host.callback;
+            host.complete();
+            assertTrue(host.view().widget("providers.row.CPM").orElseThrow().activationEnabled());
+            if (!cpmFirst) {
+                assertFalse(host.view().previews().get(0).nativeAccessories());
+                runtime.dispatchWidget("providers.row.CPM", false, InteractionOrigin.POINTER);
+            }
+            var requested = host.view().previews().get(0);
+            assertTrue(requested.nativeAccessories());
+            assertTrue(requested.capeId().isEmpty());
+            String source = runtime.previewBodySource(requested);
+            var oldAdmission = host.admission;
+            host.frame();
+            var replacement = host.selected;
+            assertNotSame(oldSlot, replacement);
+            assertFalse(oldAdmission.getAsBoolean(), "previous body registration cannot admit a frame");
+            assertNotSame(oldCallback, host.callback);
+            oldCallback.accept(host.observations.get(oldSlot));
+            var duringHandoff = host.view();
+            var beforeRender = host.beforeRender;
+            var beforeCompletion = new ArrayList<Boolean>();
+            for (int i = 0; i < 3; i++) {
+                boolean nativeFrame = host.view().previews().get(0).nativeAccessories();
+                beforeCompletion.add(nativeFrame);
+                host.frame();
+                if (host.selected != replacement && !nativeFrame) {
+                    host.complete();
+                    if (!cpmFirst) runtime.dispatchWidget("providers.row.CPM", false, InteractionOrigin.POINTER);
+                }
+            }
+            if (!duringHandoff.previews().get(0).nativeAccessories())
+                System.out.printf("CPM first=%s frame trace: %s%n", cpmFirst, host.trace);
+            assertTrue(duringHandoff.previews().get(0).nativeAccessories(), "native composition was undone by replacement PENDING");
+            assertTrue(beforeRender.previews().get(0).nativeAccessories(), "preserve composition before the replacement proxy exists");
+            assertFalse(beforeRender.widget("providers.row.CPM").orElseThrow().activationEnabled());
+            assertFalse(duringHandoff.widget("providers.row.CPM").orElseThrow().activationEnabled(), "retired confirmation cannot authorize new interaction");
+            assertEquals(List.of(true, true, true), beforeCompletion);
+            assertSame(replacement, host.selected);
+            assertEquals(2, host.observations.size(), "exactly one composition handoff");
+            host.complete();
+            assertEquals(source, runtime.previewBodySource(host.view().previews().get(0)));
+            assertTrue(host.view().widget("providers.row.CPM").orElseThrow().activationEnabled());
+            oldCallback.accept(PreviewAccessories.unavailable(PreviewRenderer.LiveReason.WORLD_REQUIRED));
+            assertTrue(host.view().widget("providers.row.CPM").orElseThrow().activationEnabled());
+            runtime.dispatchWidget("providers.preview_mode");
+            assertEquals(PreviewRenderer.CapeMode.ELYTRA, host.view().previews().get(0).capeMode());
+            host.frame();
+            assertTrue(host.view().previews().get(0).nativeAccessories());
+            assertFalse(host.view().widget("providers.row.CPM").orElseThrow().activationEnabled());
+            var retired = host.callback;
+            runtime.importWorldChanged();
+            host.complete();
+            retired.accept(host.observations.get(host.selected));
+            assertFalse(host.view().previews().get(0).nativeAccessories());
+            assertFalse(host.view().widget("providers.row.CPM").orElseThrow().activationEnabled());
+            System.out.printf("CPM first=%s frame trace: %s%n", cpmFirst, host.trace);
+        }
+    }
+
+    private static final class ProvidersAccessoryHost {
+        private final ClientRuntime runtime;
+        private final EditorPreviewSession.Gallery sessions;
+        private final Map<EditorPreviewSession, PreviewAccessories> observations = new java.util.IdentityHashMap<>();
+        private final ArrayList<String> trace = new ArrayList<>();
+        private EditorPreviewSession selected;
+        private ViewSpec beforeRender;
+        private java.util.function.BooleanSupplier admission;
+        private java.util.function.Consumer<PreviewAccessories> callback;
+        private final java.util.function.Supplier<PreviewRenderer.DisplayKind> displayed = () -> PreviewRenderer.DisplayKind.UNCONFIRMED;
+
+        ProvidersAccessoryHost(ClientRuntime runtime, EditorPreviewSession.Gallery sessions) {
+            this.runtime = runtime;
+            this.sessions = sessions;
+        }
+
+        ViewSpec view() { return runtime.view(854, 480, 0, 0); }
+
+        void frame() {
+            var preview = view().previews().get(0);
+            String source = runtime.previewBodySource(preview);
+            runtime.observePreviewBody(preview, displayed, () -> sessions.confirm(source), () -> {});
+            admission = runtime.previewBodyAdmission(preview);
+            selected = sessions.prepare(source, runtime.previewBodyDemand(preview), runtime.waitsForCpmBody(preview), true, admission);
+            assertNotNull(selected, "host body admission");
+            if (!selected.imageTracked()) selected.beginImage(source);
+            sessions.lifetime(source, runtime.previewBodyLifetime(preview));
+            var image = List.of(source, preview.skin(), preview.capeId(), preview.capeMode(), preview.outerLayerVisibility(), preview.nativeAccessories());
+            selected = sessions.prepareImage(image, 0, true, false);
+            assertNotNull(selected);
+            callback = runtime.observePreviewAccessories(preview, () -> read(source));
+            beforeRender = view();
+            int before = observations.size();
+            var value = observations.computeIfAbsent(selected, ignored -> new PreviewAccessories(
+                    new UUID(0, before + 1), 1, PreviewAccessories.Availability.PENDING,
+                    false, false, PreviewRenderer.LiveReason.AVAILABLE));
+            trace.add((preview.nativeAccessories() ? "native" : "fallback") + ":slot" + value.scope().getLeastSignificantBits() + ":" + value.availability());
+            callback.accept(value);
+        }
+
+        private PreviewAccessories read(String source) {
+            return observations.getOrDefault(sessions.session(source), PreviewAccessories.unavailable(
+                    PreviewRenderer.LiveReason.LIVE_UNAVAILABLE));
+        }
+
+        void complete() {
+            var pending = observations.get(selected);
+            var value = new PreviewAccessories(pending.scope(), pending.generation(),
+                    PreviewAccessories.Availability.CONFIRMED, true, true,
+                    PreviewRenderer.LiveReason.AVAILABLE);
+            assertTrue(value.cape() && value.elytra());
+            observations.put(selected, value);
+            trace.add("slot" + value.scope().getLeastSignificantBits() + ":CONFIRMED(CAPE+ELYTRA)");
+            callback.accept(value);
+        }
     }
 
     @org.junit.jupiter.params.ParameterizedTest

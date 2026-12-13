@@ -2585,6 +2585,7 @@ public final class ClientRuntime implements AutoCloseable {
     private long accessoryGeneration;
     private boolean accessoryProviders;
     private boolean accessoryGallery;
+    private boolean accessoryAwaitingProviderFrame;
 
     public java.util.function.Consumer<com.naocraftlab.skins.client.PreviewAccessories> observePreviewAccessories(
             ViewSpec.Preview preview,
@@ -2607,6 +2608,13 @@ public final class ClientRuntime implements AutoCloseable {
                 : !previewObserverAdmitted(preview)) return ignored -> {};
         boolean sameEditorInput = !gallerySource && !providers && !accessoryGallery && !accessoryProviders
                 && Objects.equals(source, accessorySource) && accessoryContextCurrent();
+        boolean providerRecomposition = providers && preview.nativeAccessories() && !Objects.equals(source, accessorySource);
+        Object replaced = accessoryRegistration;
+        boolean sameProviderInput = providers && (providerRecomposition || providerFlow.nativeAccessoryHandoffPending())
+                && accessoryProviders && !accessoryGallery && accessoryPreview != null
+                && numericFitDemand(preview).equals(numericFitDemand(accessoryPreview)) && accessoryPreviewCurrent();
+        if (replaced != accessoryRegistration) return ignored -> {};
+        boolean nativeRecomposition = sameProviderInput && providerRecomposition;
         Object registration = new Object();
         accessoryRegistration = registration;
         accessoryPreview = preview;
@@ -2616,7 +2624,10 @@ public final class ClientRuntime implements AutoCloseable {
         accessoryProviders = providers;
         accessoryGallery = galleryMainOpen();
         java.util.function.Consumer<com.naocraftlab.skins.client.PreviewAccessories> callback = value -> onClient(() -> {
-            if (accessoryRegistration == registration) reconcilePreviewAccessories();
+            if (accessoryRegistration == registration) {
+                accessoryAwaitingProviderFrame = false;
+                reconcilePreviewAccessories();
+            }
         });
         GameSessionTokenSource.SessionIdentity identity;
         try { identity = operations.sessionIdentity(); }
@@ -2624,6 +2635,17 @@ public final class ClientRuntime implements AutoCloseable {
         if (registration != accessoryRegistration) return callback;
         accessoryIdentity = identity;
         accessoryCallback = callback;
+        if (providers) {
+            boolean changed = nativeRecomposition && providerFlow.beginNativeAccessoryHandoff();
+            if (!sameProviderInput && providerFlow.nativeAccessoryHandoffPending()) {
+                changed |= providerFlow.acceptAccessories(com.naocraftlab.skins.client.PreviewAccessories.unavailable(
+                        PreviewRenderer.LiveReason.LOADING));
+            }
+            accessoryAwaitingProviderFrame = (nativeRecomposition || sameProviderInput && accessoryAwaitingProviderFrame)
+                    && providerFlow.nativeAccessoryHandoffPending();
+            if (changed) publish();
+            if (accessoryAwaitingProviderFrame || accessoryRegistration != registration) return callback;
+        }
         reconcilePreviewAccessories(sameEditorInput);
         return callback;
     }
@@ -2667,6 +2689,7 @@ public final class ClientRuntime implements AutoCloseable {
         accessoryPreview = null;
         accessorySource = null;
         accessoryIdentity = null;
+        accessoryAwaitingProviderFrame = false;
     }
 
     private boolean accessoryPreviewCurrent() {
@@ -2704,6 +2727,7 @@ public final class ClientRuntime implements AutoCloseable {
         var value = com.naocraftlab.skins.client.PreviewAccessories.unavailable(PreviewRenderer.LiveReason.LOADING);
         boolean current = accessoryPreviewCurrent();
         if (registration != accessoryRegistration) return;
+        if (current && accessoryAwaitingProviderFrame && skinExtensionEnvironment.cpmPresent()) return;
         if (current && skinExtensionEnvironment.cpmPresent()) {
             try { value = Objects.requireNonNull(capability.get()); }
             catch (RuntimeException unavailable) { current = false; }
@@ -2717,7 +2741,8 @@ public final class ClientRuntime implements AutoCloseable {
         }
         boolean retiredKnowledge = gallery && !skinExtensionEnvironment.cpmPresent() && galleryFlow.clearAccessoryKnowledge();
         boolean changed = gallery ? current && galleryFlow.acceptAccessories(preview, value)
-                : providers ? providerFlow.acceptAccessories(value)
+                : providers ? providerFlow.acceptAccessories(value, current && preview.nativeAccessories()
+                        && skinExtensionEnvironment.cpmPresent())
                         : editorFlow.acceptAccessories(value, current && skinExtensionEnvironment.cpmPresent() && sameEditorInput);
         changed |= retiredKnowledge;
         if (changed && !disposed) publish();

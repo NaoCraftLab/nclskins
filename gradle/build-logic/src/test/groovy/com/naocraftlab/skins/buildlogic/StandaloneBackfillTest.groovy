@@ -13,7 +13,7 @@ class StandaloneBackfillTest {
         Map target = CatalogTools.selectTarget(catalog, 'neoforge-26.4')
         String version = '1.4.0-beta.4'
         assertTrue(CatalogTools.releaseTargets(catalog, version).contains(target))
-        assertFalse(CatalogTools.releaseTargets(catalog, '1.4.0-beta.5').contains(target))
+        assertFalse(CatalogTools.releaseTargets(catalog, '1.4.0-beta.6').contains(target))
         Map listing = AssembleReleaseTask.publicationTarget(catalog, target, [version: version, channel: 'beta'], [:], [:])
         assertEquals('beta', listing.channel)
         assertEquals(['26.4'], listing.gameVersions)
@@ -24,9 +24,13 @@ class StandaloneBackfillTest {
     }
 
     @Test void approvedCpmReleaseUsesSharedNotesAndOnlyExactOptionalRelations() {
+        ['1.3.3', '1.4.0-beta.5'].each { verifyCpmRelations(it) }
+    }
+
+    private void verifyCpmRelations(String version) {
         Map catalog = CatalogTools.loadCatalog(root)
         Map target = CatalogTools.selectTarget(catalog, StandaloneBackfill.TARGET)
-        Map release = [version: '1.3.3', channel: 'release']
+        Map release = [version: version, channel: version.contains('beta') ? 'beta' : 'release']
         Map manifest = [releaseNotes: [text: 'CPM startup fix'], platforms: catalog.mod.platforms]
         Map candidate = AssembleReleaseTask.publicationTarget(catalog, target, release, [:], [:])
         Map view = PublishPlatformsTask.manifestForTarget(manifest, candidate)
@@ -52,13 +56,18 @@ class StandaloneBackfillTest {
     }
 
     @Test void releaseSelectionAndAssetRecoveryUseExactVersion() {
+        ['1.3.3', '1.4.0-beta.5'].each { verifySelectionAndAssets(it) }
+    }
+
+    private void verifySelectionAndAssets(String version) {
         Map catalog = CatalogTools.loadCatalog(root)
         Map target = CatalogTools.selectTarget(catalog, StandaloneBackfill.TARGET)
-        String version = '1.3.3'
-        new File(temp, AssembleReleaseTask.artifactName(target, version)).createNewFile()
-        AssembleReleaseTask.validateExistingAssetSet(temp, catalog, version)
+        File assets = new File(temp, version)
+        assertTrue(assets.mkdir())
+        new File(assets, AssembleReleaseTask.artifactName(target, version)).createNewFile()
+        AssembleReleaseTask.validateExistingAssetSet(assets, catalog, version)
         assertEquals([AssembleReleaseTask.sourceArtifactName(target, version)] as Set,
-                AssembleReleaseTask.expectedHistoricalSourceNames(temp, catalog, version))
+                AssembleReleaseTask.expectedHistoricalSourceNames(assets, catalog, version))
         assertEquals(catalog.targets*.id, ReleaseSelection.selectFromPaths(root, catalog, [], false, [], version).targetIds)
         assertEquals(catalog.targets*.id, ReleaseSelection.selectFromPaths(root, catalog,
                 ['targets/1.20.1/forge/build.gradle'], true, [], version).targetIds)
@@ -68,9 +77,12 @@ class StandaloneBackfillTest {
     }
 
     @Test void sealedCpmReleaseRejectsChangedRelationsNotesAndVersion() {
+        ['1.3.3', '1.4.0-beta.5'].each { verifySealedCpmRelease(it) }
+    }
+
+    private void verifySealedCpmRelease(String version) {
         Map catalog = CatalogTools.loadCatalog(root)
-        String version = '1.3.3'
-        Map release = [version: version, channel: 'release', notes: 'CPM startup fix']
+        Map release = [version: version, channel: version.contains('beta') ? 'beta' : 'release', notes: 'CPM startup fix']
         List components = CatalogTools.releaseTargets(catalog, version).collect { target ->
             AssembleReleaseTask.publicationTarget(catalog, target, release,
                     ReleasePlan.placeholder(AssembleReleaseTask.artifactName(target, version), 'mod', target.id),
@@ -108,10 +120,13 @@ class StandaloneBackfillTest {
     @Test void nativeCpmReleaseDoesNotDeclareCompileOnlyDonors() {
         Map catalog = CatalogTools.loadCatalog(root)
         Map target = CatalogTools.selectTarget(catalog, StandaloneBackfill.TARGET)
-        String metadata = MetadataRenderer.neoforge(catalog, target, '1.3.3')
-        assertTrue(metadata.contains('modId="cpm"\ntype="optional"'))
-        ['fancymenu', 'waveycapes', 'yet_another_config_lib_v3'].each { id ->
-            assertFalse(metadata.contains('modId="' + id + '"'), id)
+        ['1.3.3', '1.4.0-beta.5'].each { version ->
+            String metadata = MetadataRenderer.neoforge(catalog, target, version)
+            assertTrue(metadata.contains('modId="cpm"\ntype="optional"'))
+            assertTrue(metadata.contains('updateJSONURL='))
+            ['fancymenu', 'waveycapes', 'yet_another_config_lib_v3'].each { id ->
+                assertFalse(metadata.contains('modId="' + id + '"'), id)
+            }
         }
         assertTrue(MetadataRenderer.neoforge(catalog, target, '1.3.2').contains('modId="fancymenu"'))
     }

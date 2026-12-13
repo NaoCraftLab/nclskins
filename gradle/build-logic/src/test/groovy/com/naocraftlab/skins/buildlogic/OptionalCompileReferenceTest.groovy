@@ -47,7 +47,9 @@ class OptionalCompileReferenceTest {
         assertTrue(CatalogTools.releaseTargets(catalog, '1.3.2').contains(target))
         assertEquals(catalog.targets*.id, CatalogTools.releaseTargets(catalog, '1.3.3')*.id)
         assertEquals(14, CatalogTools.releaseTargets(catalog, '1.3.3')*.id.toSet().size())
-        ['1.3.3-beta.1', '1.3.4', '1.4.0-beta.5', null].each { version ->
+        assertEquals(catalog.targets*.id, CatalogTools.releaseTargets(catalog, '1.4.0-beta.5')*.id)
+        assertTrue(CatalogTools.nativeUpdateEndpoint(target, '1.4.0-beta.5'))
+        ['1.3.3-beta.1', '1.3.4', '1.4.0-beta.6', '1.4.0', null].each { version ->
             assertFalse(CatalogTools.releaseTargets(catalog, version).contains(target))
             assertFalse(CatalogTools.nativeUpdateEndpoint(target, version))
         }
@@ -62,6 +64,17 @@ class OptionalCompileReferenceTest {
             assertEquals('neoforge-26.3', CatalogTools.optionalCompileTargetId(catalog, target, mod))
         }
         assertTrue(CatalogTools.historicalTargets(catalog).contains(target))
+    }
+
+    @Test
+    void pagesIncludeBetaOnlyWhenItsTargetAssetExists() {
+        Map catalog = CatalogTools.loadCatalog(repository)
+        String id = 'neoforge-26.4'
+        List inventory = [[version: '1.3.3', targetIds: [id], url: 'https://example.org/stable'],
+                          [version: '1.4.0-beta.5', targetIds: ['fabric-26.4'], url: 'https://example.org/beta']]
+        assertEquals(['1.3.3'], UpdateCatalogSite.catalog(catalog, inventory).targets[id].versions)
+        inventory[1].targetIds << id
+        assertTrue(UpdateCatalogSite.catalog(catalog, inventory).targets[id].versions.contains('1.4.0-beta.5'))
     }
 
     @Test

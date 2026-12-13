@@ -432,10 +432,32 @@ final class ProviderFlow {
         }
     }
 
+    boolean beginNativeAccessoryHandoff() {
+        if (state.nativeAccessoryHandoff || !state.accessories.canInspect() || !state.accessories.present()
+                || !wantsNativePreview()) return false;
+        state.nativeAccessoryHandoff = true;
+        state.accessories = com.naocraftlab.skins.client.PreviewAccessories.unavailable(PreviewRenderer.LiveReason.LOADING);
+        return true;
+    }
+
+    boolean nativeAccessoryHandoffPending() { return state.nativeAccessoryHandoff; }
+
     boolean acceptAccessories(com.naocraftlab.skins.client.PreviewAccessories value) {
-        if (state.accessories.equals(value)) return false;
-        if (!AccessoryInspection.current(state.accessories, value))
+        return acceptAccessories(value, false);
+    }
+
+    boolean acceptAccessories(com.naocraftlab.skins.client.PreviewAccessories value, boolean currentNativeFrame) {
+        boolean handoff = state.nativeAccessoryHandoff && currentNativeFrame && wantsNativePreview();
+        boolean pending = handoff && switch (value.availability()) {
+            case UNKNOWN, PENDING -> value.liveReason() == PreviewRenderer.LiveReason.AVAILABLE
+                    || value.liveReason() == PreviewRenderer.LiveReason.LOADING;
+            default -> false;
+        };
+        boolean changed = state.nativeAccessoryHandoff != pending || !state.accessories.equals(value);
+        if (!changed) return false;
+        if (!pending && !(handoff && value.canInspect()) && !AccessoryInspection.current(state.accessories, value))
             state.providerPreviewSources.remove(AppearanceProviders.Component.CAPE, BuiltinProvider.CPM);
+        state.nativeAccessoryHandoff = pending;
         state.accessories = value;
         return true;
     }
@@ -449,11 +471,16 @@ final class ProviderFlow {
     }
 
     private boolean nativePreview() {
-        if (!state.accessories.canInspect() || !state.accessories.present()) return false;
+        return (state.nativeAccessoryHandoff || (state.accessories.canInspect() && state.accessories.present()))
+                && wantsNativePreview();
+    }
+
+    private boolean wantsNativePreview() {
+        if (!context.snapshot().skinExtensionEnvironment().cpmPresent()) return false;
         BuiltinProvider selected = normalizedSelection(AppearanceProviders.Component.CAPE);
         if (selected != null) return selected == BuiltinProvider.CPM;
         for (BuiltinProvider provider : context.providers().cape().order()) {
-            if (provider == BuiltinProvider.CPM) return context.snapshot().skinExtensionEnvironment().cpmPresent();
+            if (provider == BuiltinProvider.CPM) return true;
             if (context.providers().cape().observation(provider).value() != null) return false;
         }
         return false;
@@ -729,6 +756,7 @@ final class ProviderFlow {
     }
 
     private static final class State {
+        boolean nativeAccessoryHandoff;
         com.naocraftlab.skins.client.PreviewAccessories accessories =
                 com.naocraftlab.skins.client.PreviewAccessories.unavailable(PreviewRenderer.LiveReason.LOADING);
         final java.util.EnumMap<AppearanceProviders.Component, BuiltinProvider> providerPreviewSources = new java.util.EnumMap<>(AppearanceProviders.Component.class);

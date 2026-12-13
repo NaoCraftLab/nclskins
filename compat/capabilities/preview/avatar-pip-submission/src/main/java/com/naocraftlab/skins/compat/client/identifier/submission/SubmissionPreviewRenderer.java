@@ -96,7 +96,11 @@ public final class SubmissionPreviewRenderer
         }
 
         @Override public boolean ownerCurrent() {
-            return !retired && !closed && owner == session && admission.ownerCurrent()
+            if (retired || closed || !admission.ownerCurrent()) return false;
+            var slot = gallerySlots.get(owner);
+            boolean owned = owner == session ? nativeFit == this && (gallery == null || slot != null && slot.session() == owner)
+                    : gallery != null && slot != null && slot.session() == owner && slot.fit() == this && gallery.displays(owner);
+            return owned
                     && client.level == world && client.player == local
                     && NativePlayerSkinLifecycle.registration(appearance.skin().location()).equals(texture)
                     && (selectedSource == null || selectedSource.active());

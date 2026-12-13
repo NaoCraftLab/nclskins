@@ -17,6 +17,7 @@ public final class EditorPreviewSession {
             private java.util.function.BooleanSupplier lifetime = () -> true;
             private PreviewRenderer.PreviewRequest image;
             private java.util.function.BooleanSupplier imageLifetime;
+            private boolean inheritedLiveBody;
             private Slot(String source, EditorPreviewSession session, java.util.function.BooleanSupplier current) {
                 this.source = source; this.session = session; this.current = current;
             }
@@ -27,6 +28,26 @@ public final class EditorPreviewSession {
 
         public Gallery() { this(System::nanoTime); }
         public Gallery(java.util.function.LongSupplier clock) { this.clock = Objects.requireNonNull(clock); }
+
+        public EditorPreviewSession prepareImmediate(String source, String demand, boolean cpm, boolean world,
+                java.util.function.BooleanSupplier candidateCurrent) {
+            if (closed || cpm || !world) return prepare(source, demand, cpm, world, candidateCurrent);
+            var previous = displayed;
+            var selected = desired;
+            var existing = selected != null && selected.source().equals(source) ? selected
+                    : previous != null && previous.source().equals(source) ? previous : null;
+            boolean inherit = existing != null && existing.inheritedLiveBody
+                    && Objects.equals(existing.session().bodyDemand, demand);
+            if (existing == null && previous != null && previous.image != null && previous.session().bodyWorld
+                    && Objects.equals(previous.session().bodyDemand, demand)) {
+                inherit = previous.lifetime.getAsBoolean() && previous.imageLifetime.getAsBoolean()
+                        && previous.session().body().status() == PreviewRenderer.BodyStatus.READY;
+                if (closed || displayed != previous || desired != selected) return null;
+            }
+            var candidate = prepare(source, demand, inherit, true, candidateCurrent);
+            if (candidate != null) desired.inheritedLiveBody = inherit;
+            return candidate;
+        }
 
         public EditorPreviewSession prepare(String source, boolean cpm, boolean world,
                 java.util.function.BooleanSupplier candidateCurrent) {
@@ -77,6 +98,7 @@ public final class EditorPreviewSession {
             if (displayedReady && (!Objects.equals(selected.session().imageIdentity, identity) || !inputsReady)) {
                 var next = new Slot(selected.source(), new EditorPreviewSession(clock), selected.current());
                 next.lifetime = selected.lifetime;
+                next.inheritedLiveBody = selected.inheritedLiveBody;
                 next.session().bodyDemand = selected.session().bodyDemand;
                 next.session().bodyStarted = selected.session().bodyStarted;
                 next.session().beginBody(next.source(), selected.session().bodyDemand,

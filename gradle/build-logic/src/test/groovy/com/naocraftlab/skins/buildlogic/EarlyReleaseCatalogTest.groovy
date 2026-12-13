@@ -120,10 +120,14 @@ class EarlyReleaseCatalogTest {
 
     @Test
     void patchListsOnlyFinalFabricOnBothPlatforms() {
+        ['1.3.3', '1.4.0-beta.5'].each { verifyFinalFabric(it) }
+    }
+
+    private void verifyFinalFabric(String version) {
         Map catalog = earlyCatalog()
         Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')
         Map item = AssembleReleaseTask.publicationTarget(catalog, target,
-                [version: '1.3.3', channel: 'release'], [:], [:])
+                [version: version, channel: version.contains('beta') ? 'beta' : 'release'], [:], [:])
         Map manifest = [platforms: catalog.mod.platforms, releaseNotes: [text: 'Fix']]
         assertEquals(['26.4'], PublicationSupport.modrinthMetadata(manifest, item).game_versions)
         assertEquals(['26.4', 'Fabric', 'Client', 'Server', 'Java 25'],

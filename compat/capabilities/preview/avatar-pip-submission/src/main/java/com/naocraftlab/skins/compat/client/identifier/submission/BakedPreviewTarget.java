@@ -16,10 +16,14 @@ public final class BakedPreviewTarget implements AutoCloseable {
     }
 
     public static final class ContextOwner implements AutoCloseable {
-        private final java.util.Set<BakedPreviewTarget> targets = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+        private final java.util.Set<ScreenOwnedRenderTarget> targets = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
         private boolean closed;
 
         public <T extends AutoCloseable> T acquire(BakedPreviewTarget target, Supplier<T> factory, Class<T> type) {
+            return acquire(target.target, factory, type);
+        }
+
+        <T extends AutoCloseable> T acquire(ScreenOwnedRenderTarget target, Supplier<T> factory, Class<T> type) {
             if (closed) throw new IllegalStateException("GUI context is closed");
             targets.add(target);
             T resource = target.acquire(this, factory, type);

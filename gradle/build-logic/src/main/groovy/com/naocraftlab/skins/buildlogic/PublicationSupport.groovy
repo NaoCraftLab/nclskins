@@ -10,7 +10,7 @@ final class PublicationSupport {
     static void requireCpmPatchScope(Object version, List<Map> targets) {
         if (StandaloneBackfill.supports(version)) return
         List<Map> matches = targets.findAll { it.id == StandaloneBackfill.TARGET }
-        if (version != CatalogTools.CPM_PATCH_RELEASE) {
+        if (!CatalogTools.isCpmPatchRelease(version)) {
             if (matches) throw new IllegalStateException('Unapproved NeoForge 26.4 release')
             return
         }
@@ -202,7 +202,7 @@ final class PublicationSupport {
 
     static boolean validPublicationGameVersions(Map target) {
         if (!(target.gameVersions instanceof List) || (target.gameVersions as List).isEmpty()) return false
-        if (target.id == 'fabric-26.4' && target.versionNumber == CatalogTools.CPM_PATCH_RELEASE) {
+        if (target.id == 'fabric-26.4' && CatalogTools.isCpmPatchRelease(target.versionNumber)) {
             return target.loader == 'fabric' && target.minecraftVersion == '26.4' && target.gameVersions == ['26.4'] &&
                     !target.containsKey('releaseStage') && !target.containsKey('runtimeVersion')
         }

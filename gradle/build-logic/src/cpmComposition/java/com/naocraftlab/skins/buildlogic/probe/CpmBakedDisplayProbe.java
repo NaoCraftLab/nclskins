@@ -2943,6 +2943,47 @@ public final class CpmBakedDisplayProbe {
     private static void retentionImage() throws Exception {
         retentionImage(false);
         retentionImage(true);
+        if (CpmBakedDisplayProbe.class.getClassLoader().getResource(
+                "com/naocraftlab/skins/compat/client/identifier/submission/SubmissionPreviewRenderer.class") != null) {
+            submissionRetainedFit();
+            submissionImageConsumer();
+        }
+    }
+
+    private static void submissionRetainedFit() throws Exception {
+        String prefix = "com.naocraftlab.skins.compat.client.identifier.submission.";
+        var loader = new Loader(prefix, prefix + "SubmissionPreviewRenderer", prefix + "SimplePreviewRenderer",
+                prefix + "BakedPreviewRenderer", false);
+        loader.live = true;
+        var previous = Client.current;
+        Client.current = new Client();
+        Client.current.level = new CpmPreviewScopeProbe.Level();
+        Client.current.player = new CpmPreviewScopeProbe.Avatar(Client.current.level);
+        try (var owner = (AutoCloseable) submissionOwner(loader, loader.loadClass(prefix + "SubmissionPreviewRenderer"))) {
+            var renderer = (PreviewRenderer<?>) owner;
+            var appearance = new PreviewRenderer.PreviewAppearance(new TextureRegistry.TextureHandle("fixture:fit", 64, 64),
+                    SkinModel.CLASSIC, java.util.Optional.empty(), PreviewRenderer.CapeMode.OFF, OuterLayerVisibility.allVisible());
+            var request = new PreviewRenderer.PreviewRequest(appearance, 0, 0, 160, 180, 0, 0, 1, PreviewRenderer.PreviewIntent.EDITOR_DRAFT);
+            check(renderer.prepareGalleryImage("A", "skin", false, () -> true, () -> true), "fit A admitted");
+            var gallery = (EditorPreviewSession.Gallery) field(owner, "gallery");
+            var a = gallery.session("A");
+            var fit = renderer.prepareModelFit("A", appearance).orElseThrow();
+            var material = new PreviewModelFrames.Body(PreviewRenderer.BodyStatus.ORDINARY, fit::ownerCurrent);
+            a.displayBody(() -> true).accept(material);
+            gallery.image("A", request, () -> true);
+            a.displayBody(() -> true).accept(material);
+            renderer.confirmGalleryBody("A");
+            check(gallery.displays(a) && fit.ownerCurrent(), "visible A owns its fit");
+            check(renderer.prepareGalleryImage("B", "skin", false, () -> true, () -> true), "fit B admitted");
+            gallery.session("B").imageIndicator(false);
+            var successor = renderer.prepareModelFit("B", appearance).orElseThrow();
+            check(successor != fit && successor.ownerCurrent() && gallery.retainedSession() == a,
+                    "selecting B must not invalidate displayed A's measured frame");
+            Client.current.player = new CpmPreviewScopeProbe.Avatar(Client.current.level);
+            check(!fit.ownerCurrent() && !successor.ownerCurrent(), "player replacement retires both authorities");
+            renderer.retireBody();
+            check(!gallery.retains(a) && !fit.ownerCurrent(), "retired slot cannot revive");
+        } finally { Client.current = previous; }
     }
 
     private static void retentionImage(boolean early) throws Exception {
@@ -3088,10 +3129,19 @@ public final class CpmBakedDisplayProbe {
                     queued.clear();
                     renderer.render(new Graphics(), request);
                     check(((PipState) queued.get(0)).x0() >= 0, "SUBMISSION_IMAGE own complete image now visible");
-                    CpmExtractionBodyProbe.consumerFrame(loader, () -> prepareRaw(prepare, dispatcher, queued.get(0), false), CpmExtractionBodyProbe::consumerSubmitted);
-                    check(renderer.displayKind() == PreviewRenderer.DisplayKind.UNCONFIRMED, "SUBMISSION_IMAGE queued visible pass is not ACK");
-                    CpmExtractionBodyProbe.signalConsumers();
-                    check(renderer.displayKind() == PreviewRenderer.DisplayKind.ORDINARY, "SUBMISSION_IMAGE visible own consumer admits controls");
+                    var gui = prepareContexts.get(dispatcher);
+                    try (var next = (AutoCloseable) liveType.getConstructor(Buffers.class).newInstance(new Buffers())) {
+                        CpmExtractionBodyProbe.consumerFrame(loader, () -> call(prepare, next, queued.get(0), gui, 1), CpmExtractionBodyProbe::consumerSubmitted);
+                        check(renderer.displayKind() == PreviewRenderer.DisplayKind.UNCONFIRMED, "SUBMISSION_IMAGE queued visible pass is not ACK");
+                        CpmExtractionBodyProbe.signalConsumers();
+                        check(renderer.displayKind() == PreviewRenderer.DisplayKind.ORDINARY, "SUBMISSION_IMAGE visible own consumer admits controls");
+                        check(session.imageVisible(), "SUBMISSION_IMAGE dispatcher reassignment preserves hidden preparation");
+                    }
+                    check(session.imageVisible() && renderer.displayKind() == PreviewRenderer.DisplayKind.ORDINARY,
+                            "SUBMISSION_IMAGE pool pruning does not close the GUI context");
+                    closeTarget(preparedSubmissionOwner(loader.loadClass(prefix + "BakedPreviewTarget"), dispatcher));
+                    check(!session.imageVisible() && renderer.displayKind() == PreviewRenderer.DisplayKind.UNCONFIRMED,
+                            "SUBMISSION_IMAGE GUI context close revokes both passes");
                 }
                 System.out.println("PASS SUBMISSION_IMAGE hidden source -> own consumer/fence -> visible own consumer/control rejected=" + rejected);
             } finally {

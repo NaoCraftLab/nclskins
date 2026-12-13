@@ -13,6 +13,44 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EditorPreviewSessionTest {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = PreviewRenderer.BodyStatus.class, names = {"ORDINARY", "READY"})
+    void immediateCapeReplacementWaitsOnlyForTheSameDisplayedLiveBody(PreviewRenderer.BodyStatus status) {
+        long[] now = {0};
+        var gallery = new EditorPreviewSession.Gallery(() -> now[0]);
+        var a = gallery.prepareImmediate("A", "skin", false, true, () -> true);
+        assertFalse(a.waitsForBody());
+        var material = new PreviewModelFrames.Body(status, () -> true);
+        a.beginImage("A");
+        a.displayBody(() -> true).accept(material);
+        gallery.image("A", new PreviewRenderer.PreviewRequest(new PreviewRenderer.PreviewAppearance(
+                new TextureRegistry.TextureHandle("fixture:A", 64, 64), SkinModel.CLASSIC, java.util.Optional.empty(),
+                PreviewRenderer.CapeMode.OFF, OuterLayerVisibility.allVisible()), 0, 0, 160, 180, 0, 0, 1, EDITOR_DRAFT), () -> true);
+        a.displayBody(() -> true).accept(material);
+        gallery.confirm("A");
+        assertTrue(gallery.displays(a));
+        now[0] = 59_000_000_000L;
+        var b = gallery.prepareImmediate("B", "skin", false, true, () -> true);
+        b.beginImage("B");
+        b.imageIndicator(false);
+        assertEquals(status == PreviewRenderer.BodyStatus.READY, b.waitsForBody());
+        assertEquals("A", gallery.retainedSource());
+        assertFalse(gallery.body().current().getAsBoolean());
+        var late = b.imagePreparation(() -> true);
+        assertTrue(a == gallery.prepareImmediate("A", "skin", false, true, () -> true));
+        late.accept(material);
+        assertFalse(b.imageVisible());
+        var c = gallery.prepareImmediate("C", "skin", false, true, () -> true);
+        c.body(new PreviewModelFrames.Body(PreviewRenderer.BodyStatus.BLOCKED, () -> true));
+        assertFalse(c.bodyStatus() == PreviewRenderer.BodyStatus.PENDING);
+        var d = gallery.prepareImmediate("D", "skin", false, true, () -> true);
+        now[0] = 60_000_000_000L;
+        assertEquals(status == PreviewRenderer.BodyStatus.READY ? PreviewRenderer.BodyStatus.TIMED_OUT
+                : PreviewRenderer.BodyStatus.ORDINARY, d.bodyStatus());
+        assertFalse(gallery.prepareImmediate("E", "other", false, true, () -> true).waitsForBody());
+        gallery.close();
+    }
+
     @Test void sameSourceImagePrerequisiteCannotRecreateRetiredOwnerDuringMaterialCurrentness() {
         var gallery = new EditorPreviewSession.Gallery();
         boolean[] close = {false};

@@ -12,6 +12,9 @@ import java.util.regex.Pattern
 
 final class CatalogTools {
     static final String CPM_PATCH_RELEASE = '1.3.3'
+    static boolean isCpmPatchRelease(Object version) {
+        version == CPM_PATCH_RELEASE || version == '1.4.0-beta.5'
+    }
     static final Set<String> REQUIRED_CAPABILITIES = [
         'gui', 'guiCapeMaterial', 'textures', 'preview', 'appearance', 'loaderScreen', 'session',
         'clientExecutor', 'filePicker', 'bundledSkin', 'currentAppearance',
@@ -214,7 +217,7 @@ final class CatalogTools {
     }
 
     private static boolean approvedNeoForgeRelease(Map target, String version) {
-        standaloneReferenceTarget(target) && (StandaloneBackfill.supports(version) || version == CPM_PATCH_RELEASE)
+        standaloneReferenceTarget(target) && (StandaloneBackfill.supports(version) || isCpmPatchRelease(version))
     }
 
     static List<Map> unplannedReleaseTargets(Map catalog, String version) {

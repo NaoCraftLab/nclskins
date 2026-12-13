@@ -50,7 +50,7 @@ final class ReleasePlan {
         StandaloneBackfill.requirePlan(plan)
         List<Map> targets = plan.components.findAll { it.id != 'server-plugin' }
         PublicationSupport.requireCpmPatchScope(plan.version, targets)
-        if (plan.version == CatalogTools.CPM_PATCH_RELEASE &&
+        if (CatalogTools.isCpmPatchRelease(plan.version) &&
                 (targets*.id.toSet().size() != 14 || targets.size() != 14 ||
                         plan.buildTargetIds != targets.findAll { it.build }*.id)) {
             throw new IllegalStateException('Incorrect mod release selection')
