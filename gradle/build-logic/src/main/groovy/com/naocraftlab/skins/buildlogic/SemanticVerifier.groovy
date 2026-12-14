@@ -2,9 +2,37 @@ package com.naocraftlab.skins.buildlogic
 
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.FileVisitResult
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.regex.Pattern
 
 final class SemanticVerifier {
+    private static List<Path> canonicalFiles(Path root, Path sourceRoot = root) {
+        List<Path> files = []
+        Files.walkFileTree(sourceRoot, new SimpleFileVisitor<Path>() {
+            @Override
+            FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) {
+                String name = directory.fileName.toString()
+                Path relative = root.relativize(directory)
+                List<String> segments = relative.collect { it.toString() }
+                if (directory != root && (segments.first().startsWith('.')
+                        || relative.toString() == 'runs'
+                        || (name in ['build', '.gradle'] && !segments.contains('src')))) {
+                    return FileVisitResult.SKIP_SUBTREE
+                }
+                FileVisitResult.CONTINUE
+            }
+
+            @Override
+            FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
+                if (attributes.isRegularFile()) files.add(file)
+                FileVisitResult.CONTINUE
+            }
+        })
+        files
+    }
+
     static final Set<String> REQUIRED_KEYS = [
             'gui', 'guiCapeMaterial', 'textures', 'preview', 'appearance', 'loaderScreen', 'session',
             'clientExecutor', 'filePicker', 'bundledSkin', 'currentAppearance',
@@ -254,7 +282,7 @@ final class SemanticVerifier {
             }
         }
 
-        Files.walk(root).withCloseable { stream ->
+        canonicalFiles(root).stream().withCloseable { stream ->
             stream.filter { Path source ->
                 String relative = root.relativize(source).toString().replace('\\', '/')
                 Files.isRegularFile(source) && relative.contains('/src/main/java/')
@@ -269,7 +297,7 @@ final class SemanticVerifier {
     }
 
     static void verifyVersionNamespaceScope(Path root, Map catalog, List<String> errors) {
-        Files.walk(root).withCloseable { stream ->
+        canonicalFiles(root).stream().withCloseable { stream ->
             stream.filter { Path source ->
                 String relative = root.relativize(source).toString().replace('\\', '/')
                 !relative.startsWith('.') && Files.isRegularFile(source) && relative.contains('/src/main/java/') &&
@@ -291,7 +319,7 @@ final class SemanticVerifier {
         [root.resolve('compat'), root.resolve('loader'), root.resolve('server-plugin-adapters')]
                 .findAll(Files::isDirectory)
                 .each { Path sourceRoot ->
-                    Files.walk(sourceRoot).withCloseable { stream ->
+                    canonicalFiles(root, sourceRoot).stream().withCloseable { stream ->
                         stream.filter(Files::isRegularFile).forEach { Path source ->
                             String relative = root.relativize(source).toString().replace('\\', '/')
                             int sourceMarker = relative.indexOf('/src/')
@@ -350,7 +378,7 @@ final class SemanticVerifier {
     }
 
     static void verifyResourceFileNames(Path root, List<String> errors) {
-        Files.walk(root).withCloseable { stream ->
+        canonicalFiles(root).stream().withCloseable { stream ->
             stream.filter { Path resource ->
                 String relative = root.relativize(resource).toString().replace('\\', '/')
                 !relative.startsWith('.') && Files.isRegularFile(resource) && relative.contains('/src/main/resources/') &&
@@ -483,11 +511,11 @@ final class SemanticVerifier {
                 'server-plugin-bukkit/src/main/java/com/naocraftlab/skins/server/plugin/bukkit/PaperProfileStateBinding.java',
                 'server-plugin-bukkit/src/main/java/com/naocraftlab/skins/server/plugin/bukkit/PaperConnectionAssuranceBinding.java'
         ] as Set
-        Files.walk(root).withCloseable { stream ->
+        canonicalFiles(root).stream().withCloseable { stream ->
             stream.filter { Path source ->
                 !root.relativize(source).toString().startsWith('.') &&
                         Files.isRegularFile(source) && source.toString().endsWith('.java') &&
-                        source.toString().contains('/src/main/') &&
+                        source.toString().replace('\\', '/').contains('/src/main/') &&
                         !source.startsWith(root.resolve('gradle/build-logic'))
             }.forEach { Path source ->
                 String text = Files.readString(source)

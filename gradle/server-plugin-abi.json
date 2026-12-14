@@ -127,7 +127,7 @@
         "26.3",
         "26.4"
       ],
-      "familiesByVersion": {"26.4": ["paper"]},
+      "familiesByVersion": {"26.4": ["paper", "purpur"]},
       "families": [
         "paper",
         "purpur",

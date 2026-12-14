@@ -8,15 +8,20 @@ import static org.junit.jupiter.api.Assertions.*
 
 final class ServerPluginBuildTest {
     @Test
-    void paper264TopologiesKeepVersionMatchedRuntimesAndForwarding() {
+    void plugin264TopologiesKeepVersionMatchedRuntimesAndForwarding() {
         Map catalog = CatalogTools.loadCatalog(new File('../..').canonicalFile)
         List<Map> runs = catalog.serverPluginTopologies.findAll { it.minecraft == '26.4' }
-        assertEquals(['26.4-paper-standalone', '26.4-paper-velocity'], runs*.id)
-        assertEquals(['paper'], catalog.serverPlugin.compatibility['26.4'])
+        assertEquals(['26.4-paper-standalone', '26.4-paper-velocity', '26.4-purpur-standalone'], runs*.id)
+        assertEquals(['paper', 'purpur'], catalog.serverPlugin.compatibility['26.4'])
+        assertEquals([[server: 26065], [proxy: 26066, lobby: 26067, target: 26068], [server: 26069]],
+                runs*.ports)
+        Map purpur = ServerPluginRuntimeSupport.managedFiles(runs[2], '', '')
+        assertTrue(purpur['server/server.properties'].contains('server-port=26069\n'))
+        assertTrue(purpur['server/server.properties'].contains('online-mode=true\n'))
         assertEquals('velocity-4.3.2-snapshot-54', ServerPluginRuntimeSupport.proxyRuntime(catalog, runs[1]).id)
-        assertEquals(['LAN', 'Fabric', 'NeoForge', 'Paper', 'Velocity Paper'],
+        assertEquals(['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Velocity Paper'],
                 RunDirectorySupport.serverEntries(catalog, '26.4')*.name)
-        assertEquals([25565, 25581, 25582, 26065, 26066],
+        assertEquals([25565, 25581, 25582, 26065, 26069, 26066],
                 RunDirectorySupport.serverEntries(catalog, '26.4').collect { it.ip.split(':').last().toInteger() })
         Map velocity = ServerPluginRuntimeSupport.managedFiles(runs[1], 'fixture-token', '')
         ['lobby', 'target'].each { role ->
@@ -49,6 +54,22 @@ final class ServerPluginBuildTest {
             assertFalse(errors.isEmpty())
         } finally { root.deleteDir() }
     }
+
+    @Test
+    void semanticScanSkipsLocalTreesButKeepsProductionPackagesNamedBuild() {
+        File root = Files.createTempDirectory('semantic-scope-').toFile()
+        try {
+            ['.research/copy', 'runs/client', 'module/build/generated', 'module/.gradle/cache', 'module'].each { prefix ->
+                File source = new File(root, "${prefix}/src/main/java/example/build/Probe.java")
+                source.parentFile.mkdirs()
+                source.text = 'package example.build; class Probe { Object read() { return Class.forName("Example"); } }'
+            }
+            List<String> errors = []
+            SemanticVerifier.verifyCompatibilityReflectionPolicy(root.toPath(), errors)
+            assertEquals(['module/src/main/java/example/build/Probe.java'], errors.collect { it.toString().split(':')[0] })
+        } finally { root.deleteDir() }
+    }
+
     @Test
     void buildToolsRejectsVersionsOutsideTheCatalog() {
         Map catalog = CatalogTools.loadCatalog(new File('../..').canonicalFile)

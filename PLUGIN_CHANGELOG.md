@@ -1,3 +1,9 @@
+## 1.2.0.4
+
+### Added
+
+- Support for Minecraft 26.4 on Purpur
+
 ## 1.2.0.3
 
 ### Added

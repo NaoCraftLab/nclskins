@@ -37,12 +37,13 @@ if (yaclRuntimeGraph != null) {
 }
 def patchYaclRuntimeMetadataTaskType = nclskinsCatalogTools.getClassLoader().loadClass(
         'com.naocraftlab.skins.buildlogic.PatchNeoForgeRuntimeMetadataTask')
-def yaclClientRunOnly = targetSpec.minecraft.version == '26.3'
+def yaclClientRunOnly = nclskinsCatalogTools.yaclClientRunOnly(targetSpec)
 def patchedYaclRuntime = yaclDevelopmentRuntimeEnabled &&
         (targetSpec.minecraft.version == '26.2' || yaclClientRunOnly)
         ? tasks.register('patchYaclRuntimeMetadata',
         patchYaclRuntimeMetadataTaskType) {
             artifactKind.set('yacl')
+            expectedYaclVersion.set(yaclVersion)
             inputArtifact.set(layout.file(providers.provider {
                 yaclRuntimeGraph.singleFile
             }))

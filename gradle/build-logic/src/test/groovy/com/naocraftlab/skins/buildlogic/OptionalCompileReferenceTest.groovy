@@ -25,8 +25,10 @@ class OptionalCompileReferenceTest {
         inventory.add([version: '1.3.4', targetIds: ['fabric-26.4'], url: 'https://example.org/next'])
         assertEquals(['1.3.2', '1.3.3'], UpdateCatalogSite.catalog(catalog, inventory).targets[target.id].versions)
         assertEquals('1.3.3', UpdateCatalogSite.nativeCatalog(catalog, inventory, target.id).promos['26.4-latest'])
-        assertFalse(CatalogTools.optionalDependencyDevelopmentRuntimeEnabled(catalog, target, 'yet_another_config_lib_v3'))
-        assertNull(CatalogTools.optionalDevelopmentArtifact(catalog, target, 'sqlite_jdbc'))
+        assertTrue(CatalogTools.optionalDependencyDevelopmentRuntimeEnabled(catalog, target, 'yet_another_config_lib_v3'))
+        assertNull(CatalogTools.optionalDependencyPredicate(catalog, target, 'yet_another_config_lib_v3', '1.3.3'))
+        assertEquals('maven.modrinth:bTTf2DEw:EEE7nXWy',
+                CatalogTools.optionalDevelopmentArtifact(catalog, target, 'sqlite_jdbc').coordinate)
         assertTrue(CatalogTools.releaseTargets(catalog).contains(target))
         ['fancymenu', 'waveycapes', 'yet_another_config_lib_v3'].each { mod ->
             assertEquals(mod == 'waveycapes' ? 'neoforge-26.3' : target.id, CatalogTools.optionalCompileTargetId(catalog, target, mod))
@@ -35,15 +37,34 @@ class OptionalCompileReferenceTest {
     }
 
     @Test
+    void developmentCoverageCannotSilentlyDropMatchingClientLibraries() {
+        Map catalog = CatalogTools.loadCatalog(repository)
+        CatalogTools.validate(repository, catalog)
+        Map yacl = catalog.optionalDependencies.yet_another_config_lib_v3
+        assertEquals(catalog.targets*.id as Set, yacl.runtimeTargets as Set)
+        ['fabric-26.4', 'neoforge-26.4', 'forge-1.20.1'].each { id ->
+            assertTrue(yacl.runtimeTargets.remove(id))
+            assertThrows(IllegalArgumentException) { CatalogTools.validate(repository, catalog) }
+            yacl.runtimeTargets.add(id)
+        }
+        yacl.runtimeTargets.add('neoforge-26.4')
+        assertThrows(IllegalArgumentException) { CatalogTools.validate(repository, catalog) }
+        yacl.runtimeTargets.remove('neoforge-26.4')
+        CatalogTools.validate(repository, catalog)
+        catalog.optionalDependencies.sqlite_jdbc.developmentVersions['neoforge-26.4'] = null
+        assertThrows(IllegalArgumentException) { CatalogTools.validate(repository, catalog) }
+    }
+
+    @Test
     void localNeoForgeCannotPromoteOrReplaceAnExactOrForeignPin() {
-        ['missingReference', 'donor', 'foreign', 'exact', 'fancyRuntime', 'cpmRuntime', 'yaclRuntime', 'loader', 'minecraft'].each { mutation ->
+        ['missingReference', 'donor', 'foreign', 'exact', 'fancyRuntime', 'cpmRuntime', 'yaclExact', 'loader', 'minecraft'].each { mutation ->
             Map catalog = CatalogTools.loadCatalog(repository)
             Map target = CatalogTools.selectTarget(catalog, 'neoforge-26.4')
             switch (mutation) {
                 case 'loader': target.loader.id = 'fabric'; break
                 case 'minecraft': target.minecraft.compileVersion = '26.4-pre-3'; break
                 case 'cpmRuntime': catalog.optionalDependencies.cpm.artifacts[target.id] = 'donor'; break
-                case 'yaclRuntime': catalog.optionalDependencies.yet_another_config_lib_v3.runtimeTargets += target.id; break
+                case 'yaclExact': target.compileOnlyOptionalReferences.yet_another_config_lib_v3.exact = 'foreign'; break
                 case 'missingReference': target.compileOnlyOptionalReferences.remove('waveycapes'); break
                 case 'donor': target.compileOnlyOptionalReferences.cpm = 'neoforge-26.3'; break
                 case 'foreign': target.compileOnlyOptionalReferences.cpm = 'fabric-26.3'; break

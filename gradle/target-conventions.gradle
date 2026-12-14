@@ -84,8 +84,7 @@ repositories {
 
 def sqliteDevelopmentArtifact = nclskinsCatalogTools.optionalDevelopmentArtifact(
         catalog, spec, 'sqlite_jdbc')
-def sqlitePins = catalog.optionalDependencies.sqlite_jdbc.developmentVersions
-if (sqliteDevelopmentArtifact == null && !(targetId == 'neoforge-26.4' && sqlitePins.containsKey(targetId) && sqlitePins[targetId] == null)) {
+if (sqliteDevelopmentArtifact == null) {
     throw new GradleException("Missing SQLite development artifact for ${targetId}")
 }
 def sqliteArtifactRuntime = configurations.create('nclskinsSqliteArtifactRuntime') {
@@ -101,15 +100,12 @@ def sqliteClientRuntime = configurations.create('nclskinsSqliteClientRuntime') {
     transitive = false
     visible = false
 }
-if (sqliteDevelopmentArtifact != null) {
-    dependencies.add(sqliteArtifactRuntime.name, sqliteDevelopmentArtifact.coordinate.toString())
-    def sqliteClientDependency = spec.loader.id == 'forge'
-            ? fg.deobf(sqliteDevelopmentArtifact.coordinate.toString())
-            : sqliteDevelopmentArtifact.coordinate.toString()
-    dependencies.add(sqliteClientRuntime.name, sqliteClientDependency)
-}
+dependencies.add(sqliteArtifactRuntime.name, sqliteDevelopmentArtifact.coordinate.toString())
+def sqliteClientDependency = spec.loader.id == 'forge'
+        ? fg.deobf(sqliteDevelopmentArtifact.coordinate.toString())
+        : sqliteDevelopmentArtifact.coordinate.toString()
+dependencies.add(sqliteClientRuntime.name, sqliteClientDependency)
 def verifySqliteClientRuntime = tasks.register('verifySqliteClientRuntime') {
-    onlyIf('an exact SQLite development artifact is available') { sqliteDevelopmentArtifact != null }
     doLast {
         Set<File> sourceArtifacts = sqliteArtifactRuntime.resolve()
         if (sourceArtifacts.size() != 1) {
@@ -149,7 +145,7 @@ if (spec.loader.id == 'forge') {
                 "sqlite-${sqliteDevelopmentArtifact.version}-forge-manifest.jar"))
     }
     sqliteClientClasspath = files(patchedSqliteRuntime)
-} else if (spec.loader.id == 'neoforge' && spec.minecraft.version in ['26.2', '26.3']) {
+} else if (spec.loader.id == 'neoforge' && spec.minecraft.version in ['26.2', '26.3', '26.4']) {
     def patchRuntimeMetadataTaskType = nclskinsCatalogTools.getClassLoader().loadClass(
             'com.naocraftlab.skins.buildlogic.PatchNeoForgeRuntimeMetadataTask')
     def patchedSqliteRuntime = tasks.register(
@@ -480,9 +476,10 @@ def verifyResolvedStack = tasks.register('verifyResolvedStack') {
         }
     }
     doLast {
+        File patchedYacl = tasks.findByName('patchYaclRuntimeMetadata')?.outputArtifact?.get()?.asFile
         def launches = ['runClient', 'runClientLicensed', 'runServer'].collectEntries { name ->
             def paths = nclskinsLaunchFiles(spec.loader.id, name)
-            [(name): launchVerifier.verify(catalog, spec, baseline, name, paths, sqliteClientClasspath.files, false, apiModules)]
+            [(name): launchVerifier.verify(catalog, spec, baseline, name, paths, sqliteClientClasspath.files, false, apiModules, patchedYacl)]
         }
         layout.buildDirectory.file('reports/launch-classpaths.json').get().asFile.setText(
                 groovy.json.JsonOutput.toJson(launches), 'UTF-8')

@@ -4,7 +4,7 @@ import groovy.json.JsonSlurper
 import java.util.jar.JarFile
 
 final class ResolvedStack {
-    private static final Set<String> REFERENCES = ['cpm', 'waveycapes', 'fancymenu', 'konkrete', 'melody'] as Set
+    private static final Set<String> REFERENCES = ['cpm', 'ears', 'waveycapes', 'fancymenu', 'konkrete', 'melody'] as Set
     private static final String YACL = 'yet_another_config_lib_v3'
 
     static Map verify(Map catalog, Map target, Map runtime, List<String> graph, Collection<File> files,
@@ -54,7 +54,7 @@ final class ResolvedStack {
         List games = []
         files.findAll { it.isFile() && it.name.endsWith('.jar') }.each { file ->
             new JarFile(file, false).withCloseable { jar ->
-                readVersions(family, jar, versions)
+                readVersions(target, jar, versions)
                 if (compile && jar.getEntry('com/tom/cpm/client/PlayerProfile.class') &&
                         !jar.getEntry('com/tom/cpm/shared/animation/PersistentAnimationState.class')) {
                     throw new IllegalStateException("${target.id}: incompatible CPM API: missing PersistentAnimationState")
@@ -86,7 +86,7 @@ final class ResolvedStack {
                 throw new IllegalStateException('Standalone runtime contains optional mods')
             }
             if (versions.containsKey(YACL) || (developmentClasspath && !runtime.standalone &&
-                    !target.compileOnlyOptionalReferences?.containsKey(YACL) && target.id != 'neoforge-26.3')) {
+                    !target.compileOnlyOptionalReferences?.containsKey(YACL) && !CatalogTools.yaclClientRunOnly(target))) {
                 if (target.compileOnlyOptionalReferences?.containsKey(YACL)) throw new IllegalStateException('YACL compile reference leaked')
                 expected[YACL] = optional[YACL].versions[target.id]
             }
@@ -109,14 +109,23 @@ final class ResolvedStack {
         }
     }
 
-    static void readVersions(String family, JarFile jar, Map versions) {
+    static Map readVersions(Map target, JarFile jar, Map versions) {
+        String family = target.loader.id
         if (family == 'fabric') {
             def entry = jar.getEntry('fabric.mod.json')
-            if (entry) {
-                def mod = jar.getInputStream(entry).withCloseable { new JsonSlurper().parse(it) }
-                versions[mod.id].add(mod.version)
+            Map mod = entry ? jar.getInputStream(entry).withCloseable { new JsonSlurper().parse(it) } : null
+            List api = ['ModMenuApi', 'ConfigScreenFactory']
+            if (target.capabilities.updateNotification == 'modmenu-static-catalog') {
+                api.addAll(['UpdateChecker', 'UpdateInfo', 'UpdateChannel'])
             }
-            return
+            api.each { type ->
+                boolean provided = jar.getEntry('com/terraformersmc/modmenu/api/' + type + '.class') != null
+                if (provided != (mod?.id == 'modmenu')) {
+                    throw new IllegalStateException("${new File(jar.name).name}: unexpected Mod Menu API provider for ${type}")
+                }
+            }
+            if (mod) versions[mod.id].add(mod.version)
+            return mod
         }
         def entry = jar.getEntry(family == 'forge' ? 'META-INF/mods.toml' : 'META-INF/neoforge.mods.toml')
         if (!entry) return
@@ -133,6 +142,7 @@ final class ResolvedStack {
             }
             versions[id.group(1)].add(value)
         }
+        return null
     }
 
     static void rejectReferences(Collection ids) {

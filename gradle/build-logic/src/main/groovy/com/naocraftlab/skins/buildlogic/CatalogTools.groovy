@@ -240,9 +240,6 @@ final class CatalogTools {
             throw new IllegalArgumentException("${target.id}: optional compile references require an admitted target and recognized mods")
         }
         Map optional = catalog.optionalDependencies as Map
-        if (neoForge && optional.yet_another_config_lib_v3?.runtimeTargets?.contains(target.id)) {
-            throw new IllegalArgumentException("${target.id}: standalone compile references cannot have runtime inputs")
-        }
         if (!optional.cpm?.versions?.get(target.id) ||
                 !(optional.cpm?.artifacts?.get(target.id) instanceof Map) ||
                 optional.cpm.artifacts[target.id].versionId != optional.cpm.versions[target.id]) {
@@ -551,6 +548,10 @@ final class CatalogTools {
         raw == null ? null : raw.toString()
     }
 
+    static boolean yaclClientRunOnly(Map target) {
+        target.id in ['neoforge-26.3', 'neoforge-26.4']
+    }
+
     static boolean optionalDependencyDevelopmentRuntimeEnabled(
             Map catalog, Map target, String dependencyId) {
         Map declaration = (catalog.optionalDependencies as Map)[dependencyId] as Map
@@ -821,8 +822,8 @@ final class CatalogTools {
                 errors.add('sqlite_jdbc must define explicit Fabric, Forge and NeoForge ranges')
             }
             if ((sqliteVersions.keySet() as Set) != targetIds ||
-                    sqliteVersions.any { id, pin -> !(pin instanceof String) && !(id == 'neoforge-26.4' && pin == null) } ||
-                    (sqliteVersions.values().findAll { it != null } as Set) != (sqliteDevelopment.keySet() as Set)) {
+                    sqliteVersions.values().any { !(it instanceof String) } ||
+                    (sqliteVersions.values() as Set) != (sqliteDevelopment.keySet() as Set)) {
                 errors.add('sqlite_jdbc must map every target to one known development artifact')
             } else {
                 sqliteDevelopment.each { Object versionId, Object rawArtifact ->
@@ -861,11 +862,11 @@ final class CatalogTools {
                     || (versions.keySet() as Set) != (targetIds - referenceTargets.yet_another_config_lib_v3)
                     || yaclRuntimeTargets.any { !(it instanceof String) }
                     || yaclRuntimeTargets.size() != (yaclRuntimeTargets as Set).size()
-                    || !(targetIds - referenceTargets.yet_another_config_lib_v3).containsAll(yaclRuntimeTargets as Set)
+                    || (yaclRuntimeTargets as Set) != (targetIds - referenceTargets.yet_another_config_lib_v3)
                     || versions.values().any { Object version ->
                 !(version instanceof String) || !(version ==~ /3\.[0-9]+\.[0-9]+\+[^\s]+/)
             }) {
-                errors.add('yet_another_config_lib_v3 must define one exact compile version per target and known development runtime targets')
+                errors.add('yet_another_config_lib_v3 must cover every non-donor target with an exact compile version and development runtime')
             }
         }
         validatePublicationDependencies(catalog, errors)
@@ -1235,7 +1236,7 @@ final class CatalogTools {
                 '26.1.2' : ['paper', 'purpur', 'folia'],
                 '26.2'   : ['paper', 'purpur', 'folia'],
                 '26.3'   : ['paper', 'purpur', 'folia'],
-                '26.4'   : ['paper']
+                '26.4'   : ['paper', 'purpur']
         ]
         if (plugin.compatibility != expectedCompatibility ||
                 plugin.excluded != ['waterfall', 'sponge', 'geyser']) {
@@ -1295,8 +1296,8 @@ final class CatalogTools {
                 'id', 'platform', 'version', 'build', 'channel', 'url', 'sha256', 'javaRelease'
         ] as Set
         Set runtimeIds = [] as Set
-        if (runtimes.size() != 25 || runtimes.size() != rawRuntimes.size()) {
-            errors.add('serverPluginRuntimes must contain exactly 25 entries')
+        if (runtimes.size() != 26 || runtimes.size() != rawRuntimes.size()) {
+            errors.add('serverPluginRuntimes must contain exactly 26 entries')
         }
         runtimes.each { Map runtime ->
             if ((runtime.keySet() as Set) != runtimeKeys ||
@@ -1417,16 +1418,16 @@ final class CatalogTools {
                 errors.add("${topology.id}: Spigot is supported only on 1.20.1 outside Velocity")
             }
         }
-        if (topologies.size() != rawTopologies.size() || topologies.size() != 37 ||
-                counts != [standalone: 21, velocity: 8, bungeecord: 8] ||
-                !topologyIds.containsAll(['26.4-paper-standalone', '26.4-paper-velocity'])) {
-            errors.add('serverPluginTopologies must contain 21 standalone, 8 Velocity, and 8 BungeeCord runs including all 26.4 Paper runs')
+        if (topologies.size() != rawTopologies.size() || topologies.size() != 38 ||
+                counts != [standalone: 22, velocity: 8, bungeecord: 8] ||
+                !topologyIds.containsAll(['26.4-paper-standalone', '26.4-paper-velocity', '26.4-purpur-standalone'])) {
+            errors.add('serverPluginTopologies must contain 22 standalone, 8 Velocity, and 8 BungeeCord runs including all 26.4 runs')
         }
         Set<Integer> modPorts = (catalog.targets as List).collectMany { Map target ->
             targetRuntimeSpecs(target).collect { (it.serverPort as Number).intValue() }
         } as Set<Integer>
-        List<Integer> expectedPorts = (26000..26052).toList() + [26153] + (26054..26068).toList()
-        if (ports != expectedPorts || ports.toSet().size() != 69 ||
+        List<Integer> expectedPorts = (26000..26052).toList() + [26153] + (26054..26069).toList()
+        if (ports != expectedPorts || ports.toSet().size() != 70 ||
                 !ports.toSet().intersect(modPorts).isEmpty()) {
             errors.add('server plugin ports must match the exact topology allocation, be unique, and be disjoint from mod runs')
         }

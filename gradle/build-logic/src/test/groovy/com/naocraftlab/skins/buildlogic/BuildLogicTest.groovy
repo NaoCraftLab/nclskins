@@ -179,7 +179,7 @@ public final class TmpProbe {
                 catalog.serverPlugin.platforms.modrinth.projectId)
         assertNotEquals(catalog.mod.platforms.curseforge.projectId,
                 catalog.serverPlugin.platforms.curseforge.projectId)
-        assertEquals(25, catalog.serverPluginRuntimes.size())
+        assertEquals(26, catalog.serverPluginRuntimes.size())
         assertEquals([
                 id: 'paper-26.3', platform: 'paper', version: '26.3',
                 build: '5', channel: 'ALPHA',
@@ -196,6 +196,13 @@ public final class TmpProbe {
                 sha256: 'b11c22ce0476b8bbc04649060bb43fde71826d8d6d34ff4ed6181e30306b1d33',
                 javaRelease: 25
         ], catalog.serverPluginRuntimes.find { it.id == 'purpur-26.3' })
+        assertEquals([
+                id: 'purpur-26.4', platform: 'purpur', version: '26.4',
+                build: '2665', channel: 'ALPHA',
+                url: 'https://api.purpurmc.org/v2/purpur/26.4/2665/download',
+                sha256: '73fc943a9bd8aaa5d9c5572310abccb06f4eef12a1e173d34be5d3bb4eeb1a77',
+                javaRelease: 25
+        ], catalog.serverPluginRuntimes.find { it.id == 'purpur-26.4' })
         assertEquals(
                 'https://fill-data.papermc.io/v1/objects/' +
                         '35a5596a5468a035d8a32c8de5ebb0dc6b8d8f0cc3ff5169d514aca762af8aa8/' +
@@ -204,8 +211,8 @@ public final class TmpProbe {
         assertEquals(
                 'https://github.com/lucko/BungeeGuard/releases/download/v1.4.0/BungeeGuard.jar',
                 catalog.serverPluginRuntimes.find { it.id == 'bungeeguard-1.4.0' }.url)
-        assertEquals(37, catalog.serverPluginTopologies.size())
-        assertEquals(69, catalog.serverPluginTopologies.collectMany {
+        assertEquals(38, catalog.serverPluginTopologies.size())
+        assertEquals(70, catalog.serverPluginTopologies.collectMany {
             (it.ports as Map).values()
         }.toSet().size())
         assertTrue(catalog.serverPlugin.developmentCompatibility.isEmpty())
@@ -306,12 +313,20 @@ public final class TmpProbe {
     }
 
     @Test
-    void serverPluginAbiDoesNotTreatAnOlderFamilyAsSupportedOnPaper264() {
+    void purpurStandaloneCannotReuseVelocityBackendPort() {
         Map changed = CatalogTools.materialize(catalog) as Map
-        changed.serverPlugin.compatibility['26.4'].add('purpur')
-        changed.serverPluginRuntimes.add([platform: 'purpur', version: '26.4'])
+        changed.serverPluginTopologies.find { it.id == '26.4-purpur-standalone' }.ports.server = 26068
+        def error = assertThrows(IllegalArgumentException) { CatalogTools.validate(repository, changed) }
+        assertTrue(error.message.contains('server plugin ports must match the exact topology allocation'))
+    }
 
-        assertEquals(['purpur-26.4: expected one exact ABI binding, got []'],
+    @Test
+    void serverPluginAbiRejectsUnboundFolia264() {
+        Map changed = CatalogTools.materialize(catalog) as Map
+        changed.serverPlugin.compatibility['26.4'].add('folia')
+        changed.serverPluginRuntimes.add([platform: 'folia', version: '26.4'])
+
+        assertEquals(['folia-26.4: expected one exact ABI binding, got []'],
                 ServerPluginAbiVerifier.verify(repository.toPath(), changed, serverPluginAbi)*.toString())
     }
 
@@ -350,7 +365,7 @@ public final class TmpProbe {
         assertEquals(catalog.targets.collect { it.id } as Set,
                 catalog.optionalDependencies.sqlite_jdbc.developmentVersions.keySet() as Set)
         catalog.targets.each { Map target ->
-            assertEquals(target.id == 'neoforge-26.4' ? null : artifact, CatalogTools.optionalDevelopmentArtifact(
+            assertEquals(artifact, CatalogTools.optionalDevelopmentArtifact(
                     catalog, target, 'sqlite_jdbc'))
         }
         assertThrows(IllegalArgumentException) {
@@ -1011,7 +1026,7 @@ public final class TmpProbe {
                 assertEquals("[${target.minecraft.version},)".toString(), target.minecraft.predicate)
             }
         }
-        assertEquals(['0.16.0', '0.17.3', '0.18.4', '0.19.3', '0.20.0'] as Set,
+        assertEquals(['0.16.0', '0.17.3', '0.18.4', '0.19.2', '0.19.3', '0.20.0'] as Set,
                 catalog.targets.findAll { it.loader.id == 'fabric' }.collect { it.loader.version } as Set)
         Map neoForgeExtraction = catalog.targets.find { it.id == 'neoforge-26.2' } as Map
         assertEquals('26.2.0.0-beta', neoForgeExtraction.loader.version)
@@ -1747,7 +1762,8 @@ public final class TmpProbe {
         List<String> configurationNames = IdeaRunConfigurations.orderedConfigurationNames(catalog)
         assertEquals(taskNames.size(), configurationNames.size())
         assertEquals(taskNames.size(), configurationNames.toSet().size())
-        assertFalse(configurationNames.contains('26.4:bungeecord:paper:runProxy'))
+        assertEquals(['26.4:paper:runServer', '26.4:purpur:runServer', '26.4:velocity:paper:runProxy'],
+                configurationNames.findAll { it.startsWith('26.4:') && !(it.split(':')[1] in ['fabric', 'neoforge']) })
         assertTrue(configurationNames.containsAll([
                 '26.3:paper:runServer', '26.3:folia:runServer',
                 '26.4:paper:runServer', '26.4:velocity:paper:runProxy',
@@ -2071,7 +2087,8 @@ public final class TmpProbe {
                 '26.2': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia',
                          'Velocity Paper', 'BungeeCord Paper'],
                 '26.3': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia',
-                         'Velocity Paper', 'BungeeCord Paper']
+                         'Velocity Paper', 'BungeeCord Paper'],
+                '26.4': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Velocity Paper']
         ]
         expectedNames.each { String version, List<String> names ->
             List<Map<String, String>> entries = RunDirectorySupport.serverEntries(catalog, version)
@@ -2146,8 +2163,8 @@ public final class TmpProbe {
         }
         Path first = directory.resolve('first.jar')
         Path second = directory.resolve('second.jar')
-        NeoForgeRuntimeMetadata.patchYacl(input, first)
-        NeoForgeRuntimeMetadata.patchYacl(input, second)
+        NeoForgeRuntimeMetadata.patchYacl(input, first, '3.9.5+26.2-neoforge')
+        NeoForgeRuntimeMetadata.patchYacl(input, second, '3.9.5+26.2-neoforge')
         assertArrayEquals(Files.readAllBytes(first), Files.readAllBytes(second))
         new ZipFile(first.toFile()).withCloseable { ZipFile zip ->
             String metadata = zip.getInputStream(zip.getEntry(NeoForgeRuntimeMetadata.METADATA))
@@ -2210,7 +2227,7 @@ public final class TmpProbe {
             }
             writeArtifact(metadata)
             byte[] original = Files.readAllBytes(input)
-            NeoForgeRuntimeMetadata.patchYacl(input, output)
+            NeoForgeRuntimeMetadata.patchYacl(input, output, '3.9.7+26.3-neoforge')
             new ZipFile(output.toFile()).withCloseable { ZipFile zip ->
                 String actual = zip.getInputStream(zip.getEntry(NeoForgeRuntimeMetadata.METADATA))
                         .withCloseable { new String(it.readAllBytes(), 'UTF-8') }
@@ -2225,8 +2242,30 @@ public final class TmpProbe {
             assertArrayEquals(original, Files.readAllBytes(input))
             writeArtifact(metadata.replace('modId = "minecraft"', 'modId = "not-minecraft"'))
             Path rejected = directory.resolve('rejected.jar')
-            assertThrows(GradleException) { NeoForgeRuntimeMetadata.patchYacl(input, rejected) }
+            assertThrows(GradleException) { NeoForgeRuntimeMetadata.patchYacl(input, rejected, '3.9.7+26.3-neoforge') }
             assertFalse(Files.exists(rejected))
+            String current = metadata.replace('3.9.7+26.3', '3.9.12+26.4')
+                    .replace('[26.2,26.3)', '[26.4,26.5)')
+            writeArtifact(current)
+            NeoForgeRuntimeMetadata.patchYacl(input, output, '3.9.12+26.4-neoforge')
+            new ZipFile(output.toFile()).withCloseable { ZipFile zip ->
+                String actual = zip.getInputStream(zip.getEntry(NeoForgeRuntimeMetadata.METADATA))
+                        .withCloseable { it.getText('UTF-8') }
+                assertEquals(2, actual.count('[[dependencies.yet_another_config_lib_v3]]'))
+                assertEquals(1, actual.count('versionRange = "[26.4]"'))
+                assertEquals(1, actual.count('versionRange = "[26.4.0.0-beta]"'))
+                assertEquals(1, actual.count('versionRange = "[26.4,26.5)"'))
+                assertArrayEquals(nested, zip.getInputStream(zip.getEntry('META-INF/jarjar/nested.jar'))
+                        .withCloseable { it.readAllBytes() })
+            }
+            [metadata, current.replace('version = ', 'version='),
+             current.replace('modId = "minecraft"', 'modId = "neoforge"'),
+             current.replace('[26.4,26.5)', '[26.3,26.4)'),
+             current.replace('modId = "neoforge"', 'modId = "unknown"')].each { changed ->
+                writeArtifact(changed)
+                assertThrows(GradleException) { NeoForgeRuntimeMetadata.patchYacl(input, rejected, '3.9.12+26.4-neoforge') }
+                assertFalse(Files.exists(rejected))
+            }
         } finally {
             directory.toFile().deleteDir()
         }
@@ -2262,7 +2301,7 @@ public final class TmpProbe {
         String convention = new File(repository, 'gradle/target-conventions.gradle').text
         assertTrue(convention.contains("tasks.register(\n            'patchSqliteRuntimeMetadata'"))
         assertTrue(convention.contains("artifactKind.set('sqlite')"))
-        assertTrue(convention.contains("spec.loader.id == 'neoforge' && spec.minecraft.version in ['26.2', '26.3']"))
+        assertTrue(convention.contains("spec.loader.id == 'neoforge' && spec.minecraft.version in ['26.2', '26.3', '26.4']"))
         assertTrue(convention.contains('classpath(sqliteClientClasspath)'))
     }
 

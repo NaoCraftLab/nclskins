@@ -14,13 +14,14 @@ class MinimumStackTest {
                 'fabric-1.21.1': ['0.16.0', '0.102.0+1.21.1'], 'neoforge-1.21.1': ['21.1.22', null],
                 'fabric-1.21.11': ['0.17.3', '0.139.5+1.21.11'], 'neoforge-1.21.11': ['21.11.0-beta', null],
                 'fabric-26.1': ['0.18.4', '0.144.0+26.1'], 'neoforge-26.1': ['26.1.0.1-beta', null],
-                'fabric-26.2': ['0.18.4', '0.152.1+26.2'], 'neoforge-26.2': ['26.2.0.0-beta', null],
+                'fabric-26.2': ['0.19.2', '0.152.1+26.2'], 'neoforge-26.2': ['26.2.0.0-beta', null],
                 'fabric-26.3': ['0.19.3', '0.160.5+26.3'], 'neoforge-26.3': ['26.3.0.0-beta', null],
                 'fabric-26.4': ['0.20.0', '0.168.1+26.4'], 'neoforge-26.4': ['26.4.0.0-beta', null]]
         pins.each { id, expected ->
             def loader = CatalogTools.selectTarget(catalog, id).loader
             assertEquals(expected, [loader.version, loader.apiVersion], id)
         }
+        assertEquals('0.5.4', CatalogTools.selectTarget(catalog, 'fabric-26.2').loader.mixinExtrasVersion)
     }
 
     @Test void rejectWrongApiEvenWithMatchingPredicate() {
