@@ -42,18 +42,7 @@ abstract class GenerateIdeaRunConfigurationsTask extends DefaultTask {
                 generatedFiles.add(destination.name)
                 List<String> previousNames = runtime.baseline
                         ? IdeaRunConfigurations.previousConfigurationNames(target, runKind) : []
-                List<String> previousFiles = runtime.baseline
-                        ? IdeaRunConfigurations.previousFileNames(target, runKind) : []
-                previousFiles.eachWithIndex {
-                        String previousFileName, int index ->
-                    File previousDestination = new File(output, previousFileName)
-                    if (previousDestination.isFile()) {
-                        String existingPreviousName
-                        try { existingPreviousName = new XmlSlurper().parse(previousDestination).configuration.@name.toString() }
-                        catch (Exception error) { throw new IllegalStateException("Cannot parse existing IDEA run configuration ${previousDestination}", error) }
-                        if (existingPreviousName == previousNames[index]) Files.delete(previousDestination.toPath())
-                    }
-                }
+                GenerateIdeaRunConfigurationsTask.requireManagedDestination(destination)
                 if (destination.isFile()) {
                     String existingName
                     try { existingName = new XmlSlurper().parse(destination).configuration.@name.toString() }
@@ -70,17 +59,14 @@ abstract class GenerateIdeaRunConfigurationsTask extends DefaultTask {
             if (!names.add(name)) throw new IllegalStateException("Duplicate IDEA run configuration ${name}")
             File destination = new File(output, ServerPluginRuntimeSupport.configurationFileName(topology))
             generatedFiles.add(destination.name)
-            if (destination.isFile() && !destination.getText('UTF-8').contains(IdeaRunConfigurations.GENERATED_MARKER)) {
-                throw new IllegalStateException("IDEA run configuration path is user-owned: ${destination}")
-            }
+            GenerateIdeaRunConfigurationsTask.requireManagedDestination(destination)
             String content = IdeaRunConfigurations.renderServerPlugin(topology)
             if (!destination.isFile() || destination.getText('UTF-8') != content) {
                 Files.writeString(destination.toPath(), content, StandardCharsets.UTF_8)
             }
         }
         output.listFiles({ File file -> file.name.endsWith('.xml') } as FileFilter)?.each { File file ->
-            if (!generatedFiles.contains(file.name) &&
-                    file.getText('UTF-8').contains(IdeaRunConfigurations.GENERATED_MARKER)) {
+            if (!generatedFiles.contains(file.name) && GenerateIdeaRunConfigurationsTask.managed(file)) {
                 Files.delete(file.toPath())
             }
         }
@@ -90,10 +76,21 @@ abstract class GenerateIdeaRunConfigurationsTask extends DefaultTask {
         logger.lifecycle("Generated ${names.size()} Gradle IDEA run configurations in ${output}")
     }
 
+    private static boolean managed(File file) {
+        !Files.isSymbolicLink(file.toPath()) && file.isFile() &&
+                file.getText('UTF-8').startsWith('<!-- ' + IdeaRunConfigurations.GENERATED_MARKER + ' -->')
+    }
+
+    private static void requireManagedDestination(File file) {
+        if (Files.isSymbolicLink(file.toPath()) || (file.exists() && !managed(file))) {
+            throw new IllegalStateException("IDEA run configuration path is user-owned: ${file}")
+        }
+    }
+
     private static Set<String> existingManagedNames(File output) {
         Set<String> result = [] as Set
         output.listFiles({ File file -> file.name.endsWith('.xml') } as FileFilter)?.each { File file ->
-            if (file.getText('UTF-8').contains(IdeaRunConfigurations.GENERATED_MARKER)) {
+            if (managed(file)) {
                 try { result.add(new XmlSlurper().parse(file).configuration.@name.toString()) }
                 catch (Exception error) { throw new IllegalStateException("Cannot parse managed IDEA run configuration ${file}", error) }
             }

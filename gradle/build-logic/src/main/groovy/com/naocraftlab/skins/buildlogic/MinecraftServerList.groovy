@@ -30,6 +30,7 @@ final class MinecraftServerList {
             Path file,
             List<Map<String, String>> managedEntries,
             Set<String> allManagedNames) {
+        if (Files.isSymbolicLink(file)) throw new GradleException('Refusing linked Minecraft server list')
         NbtTag root = Files.isRegularFile(file) ? read(file) : emptyRoot()
         if (root.type != COMPOUND || !(root.value instanceof Map)) {
             throw new GradleException("Minecraft server list root is not a compound: ${file}")
@@ -48,7 +49,15 @@ final class MinecraftServerList {
         Map<String, NbtTag> existingByName = new LinkedHashMap<>()
         existing.each { NbtTag tag ->
             String name = stringValue(tag, 'name')
-            if (name != null && !existingByName.containsKey(name)) existingByName[name] = tag
+            if (name == null || !allManagedNames.contains(name)) return
+            String ip = stringValue(tag, 'ip')
+            boolean exact = managedEntries.any { it.name == name && it.ip == ip }
+            boolean generated = ip ==~ /(?:127\.0\.0\.1|localhost):[0-9]+/ &&
+                    stringValue(tag, 'nclskinsManaged') == name + '@' + ip
+            if (existingByName.containsKey(name) || (!exact && !generated)) {
+                throw new GradleException('Ambiguous managed Minecraft server list entry')
+            }
+            existingByName[name] = tag
         }
         Set<String> managedNames = managedEntries.collect { it.name } as Set
         if (!allManagedNames.containsAll(managedNames)) {
@@ -58,6 +67,9 @@ final class MinecraftServerList {
         managedEntries.each { Map<String, String> entry ->
             NbtTag tag = existingByName[entry.name] ?: serverEntry(entry.name, entry.ip)
             Map<String, NbtTag> compound = tag.value as Map<String, NbtTag>
+            if (!existingByName.containsKey(entry.name) || compound.containsKey('nclskinsManaged')) {
+                compound['nclskinsManaged'] = new NbtTag(STRING, entry.name + '@' + entry.ip)
+            }
             compound['name'] = new NbtTag(STRING, entry.name)
             compound['ip'] = new NbtTag(STRING, entry.ip)
             if (!compound.containsKey('hidden')) compound['hidden'] = new NbtTag(BYTE, (byte) 0)

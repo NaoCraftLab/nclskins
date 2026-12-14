@@ -7,4 +7,6 @@ pluginManagement {
     }
 }
 
+apply from: '../../../gradle/target-plugins.gradle'
+
 rootProject.name = 'nclskins-neoforge-26.4'

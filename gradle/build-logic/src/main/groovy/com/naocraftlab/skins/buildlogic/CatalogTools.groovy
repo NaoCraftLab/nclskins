@@ -3,18 +3,15 @@ package com.naocraftlab.skins.buildlogic
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 
-import javax.imageio.ImageIO
 import java.nio.charset.StandardCharsets
-import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.regex.Pattern
 
 final class CatalogTools {
-    static final String CPM_PATCH_RELEASE = '1.3.3'
-    static boolean isCpmPatchRelease(Object version) {
-        version == CPM_PATCH_RELEASE || version == '1.4.0-beta.5'
-    }
+    private static final Pattern MINECRAFT_RUNTIME_VERSION =
+            Pattern.compile(
+                    '^(?:0|[1-9][0-9]*)(?:\\.(?:0|[1-9][0-9]*)){1,2}$')
     static final Set<String> REQUIRED_CAPABILITIES = [
         'gui', 'guiCapeMaterial', 'textures', 'preview', 'appearance', 'loaderScreen', 'session',
         'clientExecutor', 'filePicker', 'bundledSkin', 'currentAppearance',
@@ -29,7 +26,7 @@ final class CatalogTools {
         'sourceLayout', 'capabilities', 'metadata', 'artifact', 'epochProfile',
         'loaderProfile', 'integrationProfile', 'buildProfile', 'releaseEligible'
     ] as Set
-    static final Set<String> TARGET_KEYS = REQUIRED_TARGET_KEYS + ['compatibility', 'compileOnlyOptionalReferences', 'releaseStage', 'loomVersion'] as Set
+    static final Set<String> TARGET_KEYS = REQUIRED_TARGET_KEYS + ['compatibility', 'compileOnlyOptionalReferences'] as Set
     private static final Set<String> FABRIC_REFERENCE_MODS = ['fancymenu', 'waveycapes'] as Set
     private static final Set<String> COMPILE_REFERENCE_MODS = FABRIC_REFERENCE_MODS + ['yet_another_config_lib_v3']
     static final Set<String> MOD_KEYS = [
@@ -129,38 +126,63 @@ final class CatalogTools {
         "${minecraft}-${phase}.${match.group(2)}".toString()
     }
 
-    static boolean isEarlyReleaseTarget(Map target) {
-        Map minecraft = target.minecraft instanceof Map ? target.minecraft as Map : [:]
-        String runtime = minecraftExperimentalRuntimeVersion('26.4', minecraft.compileVersion?.toString() ?: '')
-        target.releaseStage == 'early' && target.releaseEligible == true &&
-                target.id == 'fabric-26.4' && target.loader?.id == 'fabric' &&
-                minecraft.version == '26.4' && minecraft.epoch == '26.4' &&
-                minecraft.compileVersion ==~ /26\.4-(pre|rc)-[0-9]+/ &&
-                runtime != null && minecraft.runtimeVersion == runtime &&
-                minecraft.minimumRuntimeVersion == runtime && minecraft.predicate == ">=${runtime}" &&
-                !target.containsKey('compatibility') &&
-                target.compileOnlyOptionalReferences == [fancymenu: 'fabric-26.3', waveycapes: 'fabric-26.3']
+    static boolean stableMinecraftVersion(Object value) {
+        value instanceof String && MINECRAFT_RUNTIME_VERSION.matcher(value).matches()
     }
 
-    static boolean standaloneReferenceTarget(Map target) {
-        target.id == StandaloneBackfill.TARGET && target.releaseEligible == true &&
-                target.minecraft == [version: '26.4', predicate: '[26.4,)', epoch: '26.4'] &&
-                target.loader?.id == 'neoforge' && target.loader.version == '26.4.0.0-beta' &&
-                !target.containsKey('compatibility') && !target.containsKey('releaseStage') &&
-                target.compileOnlyOptionalReferences instanceof Map && target.compileOnlyOptionalReferences.keySet() == COMPILE_REFERENCE_MODS &&
-                target.compileOnlyOptionalReferences.values().every { it == 'neoforge-26.3' }
+    static List<String> stableGameVersions(Map target) {
+        if (!(target.minecraft instanceof Map) ||
+                !(target.loader instanceof Map) ||
+                !(target.id instanceof String)) {
+            throw new IllegalArgumentException('native target identity is malformed')
+        }
+        String baseline = (target.minecraft as Map).version?.toString()
+        String expectedId = "${(target.loader as Map).id}-${baseline}".toString()
+        if (!stableMinecraftVersion(target.minecraft.version) ||
+                target.id != expectedId) {
+            throw new IllegalArgumentException("${target.id}: native target identity is inconsistent")
+        }
+        if (target.containsKey('releaseStage') || target.minecraft.containsKey('compileVersion') ||
+                target.minecraft.containsKey('runtimeVersion') || target.minecraft.containsKey('minimumRuntimeVersion')) {
+            throw new IllegalArgumentException("${target.id}: experimental Minecraft cannot enter publication")
+        }
+        if (!target.containsKey('compatibility')) {
+            return [baseline].asImmutable()
+        }
+        if (!(target.compatibility instanceof Map) ||
+                !((target.compatibility as Map).minecraftVersions instanceof List)) {
+            throw new IllegalArgumentException(
+                    "${target.id}: native runtime compatibility is malformed")
+        }
+        List rawVersions = (target.compatibility as Map).minecraftVersions as List
+        if (rawVersions.isEmpty() || rawVersions.any { !stableMinecraftVersion(it) }) {
+            throw new IllegalArgumentException(
+                    "${target.id}: native runtime versions must be exact Minecraft versions")
+        }
+        List<String> runtimeVersions = rawVersions.collect { it.toString() }
+        if (runtimeVersions.size() != runtimeVersions.toSet().size()) {
+            throw new IllegalArgumentException(
+                    "${target.id}: native runtime versions must be unique")
+        }
+        if (runtimeVersions.first() != baseline) {
+            throw new IllegalArgumentException(
+                    "${target.id}: native runtime versions must start with ${baseline}")
+        }
+        if (runtimeVersions.drop(1).any { !familyPatch(baseline, it) }) {
+            throw new IllegalArgumentException("${target.id}: native runtime version outside the patch family")
+        }
+        runtimeVersions.asImmutable()
     }
 
     static List<Map> historicalTargets(Map catalog) {
         (catalog.targets as List<Map>).findAll { Map target ->
-            if (isEarlyReleaseTarget(target) || standaloneReferenceTarget(target)) {
-                validateOptionalCompileReferences(catalog, target)
-                cpmArtifact(catalog, target, false)
-                return true
+            if (target.releaseEligible != true) return false
+            stableGameVersions(target)
+            validateOptionalCompileReferences(catalog, target)
+            if (catalog.optionalDependencies?.cpm?.compileOnlyArtifacts?.containsKey(target.id)) {
+                throw new IllegalArgumentException("${target.id}: CPM compile-only pins cannot enter publication")
             }
-            target.releaseEligible == true && !target.containsKey('compileOnlyOptionalReferences') &&
-                    !target.containsKey('releaseStage') && !target.minecraft?.compileVersion &&
-                    !(catalog.optionalDependencies?.cpm?.compileOnlyArtifacts?.containsKey(target.id))
+            true
         }
     }
 
@@ -175,9 +197,9 @@ final class CatalogTools {
                 throw new IllegalArgumentException("${id}: CPM compile-only and runtime pins overlap")
             }
             if (id != 'fabric-26.4' || target.loader.id != 'fabric' ||
-                    (target.releaseEligible != false && !isEarlyReleaseTarget(target)) ||
+                    target.releaseEligible != false ||
                     minecraftExperimentalRuntimeVersion(target.minecraft.version.toString(), minecraftCompileVersion(target)) == null) {
-                throw new IllegalArgumentException("${id}: CPM compile-only pin requires the experimental or explicitly early Fabric target")
+                throw new IllegalArgumentException("${id}: CPM compile-only pin requires the experimental Fabric target")
             }
             if ((reference.keySet() as Set) != ['versionId', 'file', 'sha512'] as Set ||
                     !(reference.versionId ==~ /[A-Za-z0-9]{8}/) ||
@@ -194,9 +216,8 @@ final class CatalogTools {
     }
 
     static List<Map> releaseTargets(Map catalog, String version = null) {
-        historicalTargets(catalog).findAll { Map target ->
-            if (target.id != StandaloneBackfill.TARGET) return true
-            if (!approvedNeoForgeRelease(target, version)) return false
+        List<Map> targets = historicalTargets(catalog)
+        targets.findAll { it.id == StandaloneBackfill.TARGET }.each { Map target ->
             Map refs = catalog.optionalDependencies
             String donor = 'neoforge-26.3'
             if (StandaloneBackfill.supports(version) ? refs.cpm.versions[donor] != 'bl0g58z6' :
@@ -208,62 +229,71 @@ final class CatalogTools {
                     refs.yet_another_config_lib_v3.versions[donor] != '3.9.7+26.3-neoforge') {
                 throw new IllegalArgumentException("${target.id}: compile-only publication references changed")
             }
-            true
         }
+        targets
     }
 
     static boolean nativeUpdateEndpoint(Map target, String version) {
-        target.releaseEligible == true && (target.id != StandaloneBackfill.TARGET || approvedNeoForgeRelease(target, version))
-    }
-
-    private static boolean approvedNeoForgeRelease(Map target, String version) {
-        standaloneReferenceTarget(target) && (StandaloneBackfill.supports(version) || isCpmPatchRelease(version))
+        if (target.releaseEligible != true || target.containsKey('releaseStage') ||
+                target.minecraft.containsKey('compileVersion')) return false
+        stableGameVersions(target)
+        true
     }
 
     static List<Map> unplannedReleaseTargets(Map catalog, String version) {
-        releaseTargets(catalog, StandaloneBackfill.supports(version) ? null : version)
+        releaseTargets(catalog, version).findAll { target ->
+            !StandaloneBackfill.supports(version) || target.id != StandaloneBackfill.TARGET
+        }
     }
 
     static String optionalCompileTargetId(Map catalog, Map target, String dependency) {
-        if (!target.containsKey('compileOnlyOptionalReferences')) return target.id.toString()
         Map references = validateOptionalCompileReferences(catalog, target)
-        (references[dependency] ?: target.id).toString()
+        references[dependency] instanceof String ? references[dependency] : target.id.toString()
     }
 
     private static Map validateOptionalCompileReferences(Map catalog, Map target) {
+        boolean finalized = target.id in ['fabric-26.4', 'neoforge-26.4'] && minecraftCompileVersion(target) == '26.4'
+        if (finalized && (!(target.compileOnlyOptionalReferences instanceof Map) || target.compileOnlyOptionalReferences.keySet() !=
+                (target.loader.id == 'fabric' ? FABRIC_REFERENCE_MODS : COMPILE_REFERENCE_MODS))) {
+            throw new IllegalArgumentException("${target.id}: incomplete isolated compile references")
+        }
         if (!target.containsKey('compileOnlyOptionalReferences')) return [:]
         Object raw = target.compileOnlyOptionalReferences
         boolean fabric = target.id == 'fabric-26.4' && target.loader?.id == 'fabric' &&
-                (target.releaseEligible == false || isEarlyReleaseTarget(target)) &&
-                minecraftExperimentalRuntimeVersion(target.minecraft?.version?.toString() ?: '',
-                        target.minecraft?.compileVersion?.toString() ?: '') != null
+                (minecraftCompileVersion(target) == '26.4' || (target.releaseEligible == false &&
+                        minecraftExperimentalRuntimeVersion('26.4', minecraftCompileVersion(target)) != null))
         boolean neoForge = target.id == 'neoforge-26.4' && target.loader?.id == 'neoforge' &&
-                (target.releaseEligible == false || standaloneReferenceTarget(target)) && minecraftCompileVersion(target) == '26.4'
+                minecraftCompileVersion(target) == '26.4' && target.loader.version == '26.4.0.0-beta' &&
+                raw instanceof Map && raw.keySet() == COMPILE_REFERENCE_MODS
         if (!(raw instanceof Map) || !raw || !(fabric || neoForge) ||
                 !(fabric ? FABRIC_REFERENCE_MODS : COMPILE_REFERENCE_MODS).containsAll(raw.keySet())) {
             throw new IllegalArgumentException("${target.id}: optional compile references require an admitted target and recognized mods")
         }
         Map optional = catalog.optionalDependencies as Map
-        if (standaloneReferenceTarget(target) && optional.yet_another_config_lib_v3?.runtimeTargets?.contains(target.id)) {
-            throw new IllegalArgumentException("${target.id}: standalone compile references cannot have runtime inputs")
-        }
-        if (!(fabric && optional.cpm?.compileOnlyArtifacts?.containsKey(target.id)) &&
-                (!optional.cpm?.versions?.get(target.id) ||
+        boolean experimentalCpm = fabric && !finalized && optional.cpm?.compileOnlyArtifacts?.containsKey(target.id)
+        if (!experimentalCpm && (!optional.cpm?.versions?.get(target.id) ||
                 !(optional.cpm?.artifacts?.get(target.id) instanceof Map) ||
                 optional.cpm.artifacts[target.id].versionId != optional.cpm.versions[target.id])) {
             throw new IllegalArgumentException("${target.id}: exact CPM input required")
         }
         raw.each { String dependency, Object donorId ->
-            if (!(donorId instanceof String) || donorId != "${target.loader.id}-26.3") {
-                throw new IllegalArgumentException("${target.id}: invalid ${dependency} compile reference donor")
-            }
-            Map donor = selectTarget(catalog, donorId.toString())
             Map pins = dependency == 'waveycapes' ? optional.waveycapes?.artifacts as Map
                     : optional[dependency]?.versions as Map
-            if (donor.loader?.id != target.loader.id || donor.releaseEligible != true
-                    || donor.containsKey('compileOnlyOptionalReferences') || !pins?.get(donorId)
-                    || pins.containsKey(target.id)) {
-                throw new IllegalArgumentException("${target.id}: ambiguous or incompatible ${dependency} compile reference donor")
+            if (finalized && dependency != 'waveycapes') {
+                String exact = dependency == 'fancymenu' ? (fabric ? 'cLOj8Pui' : 'j0Hjzfa2') : '3.9.12+26.4-neoforge'
+                if (donorId != [exact: exact] || pins?.get(target.id) != exact) {
+                    throw new IllegalArgumentException("${target.id}: expected exact ${dependency} compile reference")
+                }
+            } else {
+                if (!(donorId instanceof String) || donorId != "${target.loader.id}-26.3") {
+                    throw new IllegalArgumentException("${target.id}: invalid ${dependency} compile reference donor")
+                }
+                Map donor = selectTarget(catalog, donorId.toString())
+                if (donor.loader?.id != target.loader.id || donor.releaseEligible != true
+                        || donor.containsKey('compileOnlyOptionalReferences') || !pins?.get(donorId)
+                        || pins.containsKey(target.id)) {
+                    throw new IllegalArgumentException("${target.id}: ambiguous or incompatible ${dependency} compile reference donor")
+                }
             }
             if (dependency == 'fancymenu' &&
                     (optional.fancymenu?.runtimeArtifacts?.get(target.id) != [] ||
@@ -549,6 +579,10 @@ final class CatalogTools {
         raw == null ? null : raw.toString()
     }
 
+    static boolean yaclClientRunOnly(Map target) {
+        target.id in ['neoforge-26.3', 'neoforge-26.4']
+    }
+
     static boolean optionalDependencyDevelopmentRuntimeEnabled(
             Map catalog, Map target, String dependencyId) {
         Map declaration = (catalog.optionalDependencies as Map)[dependencyId] as Map
@@ -609,9 +643,31 @@ final class CatalogTools {
         raw instanceof Map ? raw as Map : null
     }
 
-    static String optionalDependencyPredicate(Map catalog, Map target, String dependencyId) {
+    static String cpmVersion(Map catalog, Map target) {
+        String file = catalog.optionalDependencies.cpm.artifacts[target.id].file
+        file.substring(file.lastIndexOf('-') + 1, file.length() - 4)
+    }
+
+    static String fabricDependencyId(Map catalog, Map target, String dependencyId) {
+        if (dependencyId != 'sqlite_jdbc') return dependencyId
+        optionalDevelopmentArtifact(catalog, target, dependencyId).fabricModId
+    }
+
+    static String optionalDependencyPredicate(Map catalog, Map target, String dependencyId, String versionNumber = null) {
+        if (target.compileOnlyOptionalReferences?.containsKey(dependencyId) &&
+                !(target.id == StandaloneBackfill.TARGET && StandaloneBackfill.supports(versionNumber))) return null
         Map declaration = (catalog.optionalDependencies as Map)[dependencyId] as Map
         if (dependencyId == 'cpm' && cpmArtifact(catalog, target, true) == null) return null
+        if (!StandaloneBackfill.supports(versionNumber)) {
+            if (declaration.runtimeUnavailableTargets?.contains(target.id)) return null
+            if (dependencyId == 'fancymenu') {
+                String api = declaration.apiVersions[target.id]
+                return target.loader.id == 'fabric' ? ">=${api}" : "[${api},)"
+            }
+            if (dependencyId == 'cpm' && target.loader.id != 'fabric') return "[${cpmVersion(catalog, target)},)"
+        } else if (target.id == StandaloneBackfill.TARGET && dependencyId == 'yet_another_config_lib_v3') {
+            return null
+        }
         if (declaration.predicates instanceof Map) {
             Object raw = (declaration.predicates as Map)[target.loader.id]
             return raw == null ? null : raw.toString()
@@ -623,19 +679,142 @@ final class CatalogTools {
         target.loader.id == 'fabric' ? ">=${baseVersion}" : "[${baseVersion},)"
     }
 
+    static String runVersion(String minecraftVersion) {
+        minecraftVersion.replaceFirst(/-(snapshot|pre|rc)-[1-9][0-9]*$/, '')
+    }
+
+    static void validateRunIdentities(List targets, List<String> errors) {
+        Set<String> names = new HashSet<>()
+        targets.each { Map target ->
+            targetRuntimeSpecs(target).each { Map runtime ->
+                String task = IdeaRunConfigurations.taskName(target, runtime.minecraftVersion, 'Client')
+                if (!names.add(task)) errors.add("${target.id}: duplicate runtime task ${task}")
+            }
+        }
+    }
+
+    private static boolean familyPatch(String baseline, Object version) {
+        stableMinecraftVersion(version) && version.tokenize('.').dropRight(1) == baseline.tokenize('.') &&
+                version.tokenize('.').last() != '0' && version.tokenize('.').last().isInteger()
+    }
+
+    static boolean exactLoader(String loader, Object version) {
+        version instanceof String && (loader == 'fabric' ? version ==~ /\d+\.\d+\.\d+/ :
+                version ==~ /\d+(?:\.\d+){2,3}(?:-(?:beta|alpha|rc)(?:\.\d+)?)?/)
+    }
+
+    private static boolean fabricPin(Object version, Object minimum, boolean api) {
+        if (!(version instanceof String) || !(minimum instanceof String)) return false
+        if (api && !(version ==~ /\d+\.\d+\.\d+\+\d+\.\d+(?:\.\d+)?/)) return false
+        String core = version.split('\\+', 2)[0]
+        String floor = minimum.split('\\+', 2)[0]
+        if (!exactLoader('fabric', core) || !exactLoader('fabric', floor)) return false
+        List actual = core.tokenize('.')
+        List required = floor.tokenize('.')
+        for (int i = 0; i < actual.size(); i++) {
+            int order = actual[i].toBigInteger() <=> required[i].toBigInteger()
+            if (order != 0) return order > 0
+        }
+        true
+    }
+
+    static void validateCompatibility(
+            Map target,
+            String loader,
+            String minecraft,
+            Map loaderDeclaration,
+            List<String> errors) {
+        if (!target.containsKey('compatibility')) {
+            return
+        }
+        Object raw = target.compatibility
+        if (!(raw instanceof Map)) {
+            errors.add("${target.id}: compatibility must be an object")
+            return
+        }
+        Map compatibility = raw as Map
+        if ((compatibility.keySet() - ['apiVersions', 'developmentRuntimes']) !=
+                ['minecraftVersions', 'loaderVersions', 'serverPorts'] as Set ||
+                !(compatibility.minecraftVersions instanceof List) ||
+                !(compatibility.loaderVersions instanceof Map) ||
+                !(compatibility.serverPorts instanceof Map)) {
+            errors.add("${target.id}: invalid compatibility declaration")
+            return
+        }
+        List versions = compatibility.minecraftVersions as List
+        Map loaderVersions = compatibility.loaderVersions as Map
+        Map serverPorts = compatibility.serverPorts as Map
+        if (!versions || versions.any { !stableMinecraftVersion(it) } ||
+                versions.drop(1).any { !familyPatch(minecraft, it) } ||
+                versions.size() != versions.toSet().size()) {
+            errors.add("${target.id}: compatibility Minecraft versions must be unique non-empty strings")
+        }
+        if (versions && versions.first() != minecraft) {
+            errors.add("${target.id}: compatibility must start with the compile-baseline Minecraft version")
+        }
+        if ((loaderVersions.keySet() as List) != versions ||
+                loaderVersions.values().any { !exactLoader(loader, it) ||
+                        (loader == 'fabric' && !fabricPin(it, loaderDeclaration.version, false)) }) {
+            errors.add("${target.id}: compatibility loader versions must exactly follow Minecraft versions")
+        }
+        if ((serverPorts.keySet() as List) != versions ||
+                serverPorts.values().any { !(it instanceof Integer) ||
+                    (it as int) < 1 || (it as int) > 65535 } ||
+                serverPorts.values().size() != serverPorts.values().toSet().size()) {
+            errors.add("${target.id}: compatibility server ports must exactly follow Minecraft versions")
+        }
+        if (loaderVersions[minecraft] != loaderDeclaration.version) {
+            errors.add("${target.id}: compatibility baseline loader must equal the build dependency")
+        }
+        if (serverPorts[minecraft] != target.development.serverPort) {
+            errors.add("${target.id}: compatibility baseline port must equal the development port")
+        }
+        if (!(loader in ['fabric', 'neoforge'])) {
+            errors.add("${target.id}: compatibility is supported only for Fabric and NeoForge")
+        }
+        if (compatibility.containsKey('apiVersions') && (loader != 'fabric' ||
+                !(compatibility.apiVersions instanceof Map) ||
+                compatibility.apiVersions.keySet().toList() != versions ||
+                compatibility.apiVersions[minecraft] != loaderDeclaration.apiVersion ||
+                compatibility.apiVersions.values().any { !fabricPin(it, loaderDeclaration.apiVersion, true) })) {
+            errors.add("${target.id}: compatibility API pins must cover the family and match the baseline")
+        }
+        if (!compatibility.containsKey('developmentRuntimes')) return
+        if (!(compatibility.developmentRuntimes instanceof List) || !compatibility.developmentRuntimes) {
+            errors.add("${target.id}: invalid development runtime list")
+            return
+        }
+        Set keys = ['minecraftVersion', 'runtimeVersion', 'loaderVersion', 'serverPort', 'standalone'] as Set
+        if (loader == 'fabric') keys.add('apiVersion')
+        Set ids = new HashSet<>()
+        Set ports = new HashSet<>(serverPorts.values())
+        compatibility.developmentRuntimes.each { row ->
+            String id = row instanceof Map && row.minecraftVersion instanceof String ? row.minecraftVersion : ''
+            String patch = runVersion(id)
+            if (!(row instanceof Map) || row.keySet() != keys || !ids.add(patch) ||
+                    !familyPatch(minecraft, patch) || patch in versions ||
+                    !(id ==~ /[0-9.]+-(snapshot|pre|rc)-[1-9][0-9]*/) || !id.tokenize('-').last().isInteger() ||
+                    row.runtimeVersion != minecraftExperimentalRuntimeVersion(patch, id) ||
+                    !exactLoader(loader, row.loaderVersion) || (loader == 'fabric' &&
+                    (!fabricPin(row.loaderVersion, loaderDeclaration.version, false) ||
+                     !fabricPin(row.apiVersion, loaderDeclaration.apiVersion, true))) ||
+                    !(row.serverPort instanceof Integer) || !(row.serverPort in 1..65535) ||
+                    !ports.add(row.serverPort) || row.standalone != true) {
+                errors.add("${target.id}: invalid development runtime ${id}")
+            }
+        }
+    }
 
     static Map compatibilityRuntime(Map target, String minecraftVersion) {
         if (!(target.compatibility instanceof Map)) {
             throw new IllegalArgumentException("${target.id}: target has no runtime compatibility matrix")
         }
-        Map compatibility = target.compatibility as Map
-        if (!(minecraftVersion in (compatibility.minecraftVersions as List))) {
+        Map runtime = targetRuntimeSpecs(target).find { it.minecraftVersion == minecraftVersion }
+        if (!runtime) {
             throw new IllegalArgumentException(
                     "${target.id}: unsupported compatibility Minecraft version ${minecraftVersion}")
         }
-        [minecraftVersion: minecraftVersion,
-         loaderVersion: compatibility.loaderVersions[minecraftVersion],
-         serverPort: compatibility.serverPorts[minecraftVersion]]
+        runtime.findAll { key, value -> key != 'target' }
     }
 
     static List<Map> targetRuntimeSpecs(Map target) {
@@ -647,22 +826,24 @@ final class CatalogTools {
                      baseline: true]]
         }
         String baseline = target.minecraft.version.toString()
-        (target.compatibility.minecraftVersions as List).collect { Object rawVersion ->
-            String version = rawVersion.toString()
-            Map runtime = compatibilityRuntime(target, version)
-            [target: target,
-             minecraftVersion: version,
-             loaderVersion: runtime.loaderVersion.toString(),
-             serverPort: (runtime.serverPort as Number).intValue(),
-             baseline: version == baseline]
+        List<String> errors = []
+        validateCompatibility(target, target.loader.id, baseline, target.loader, errors)
+        if (errors) throw new IllegalArgumentException(errors.join('; '))
+        Map family = target.compatibility
+        List<Map> stable = family.minecraftVersions.collect { String version ->
+            [target: target, minecraftVersion: version, runtimeVersion: version,
+             loaderVersion: family.loaderVersions[version], apiVersion: family.apiVersions?.get(version) ?: target.loader.apiVersion,
+             serverPort: family.serverPorts[version], baseline: version == baseline,
+             developmentOnly: false, standalone: false]
+        }
+        stable + (family.developmentRuntimes ?: []).collect { Map row ->
+            row + [target: target, baseline: false, developmentOnly: true]
         }
     }
-
 
     static boolean validAbiDeclarationHash(Object value) {
         value instanceof String && value ==~ /[0-9a-f]{64}/ && value != '0' * 64
     }
-
 
     static Map<String, Set<String>> classifyAffected(
             File repositoryRoot,

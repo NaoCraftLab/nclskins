@@ -17,8 +17,10 @@ final class NeoForgeRuntimeMetadata {
     static final String METADATA = 'META-INF/neoforge.mods.toml'
     static final String LEGACY_ICON = 'logoFile = "yacl-128x.png"'
     static final String SQUARE_ICON = 'iconFile = "yacl-128x.png"'
-    private static final String STALE_YACL_VERSION = 'version = "3.9.7+26.3-neoforge"'
-    private static final String STALE_YACL_RANGE = 'versionRange = "[26.2,26.3)"'
+    private static final Map YACL_RANGES = [
+            '3.9.7+26.3-neoforge' : [source: '[26.2,26.3)', minecraft: '[26.3]', neoforge: '[26.3.0.0-beta]'],
+            '3.9.12+26.4-neoforge': [source: '[26.4,26.5)', minecraft: '[26.4]', neoforge: '[26.4.0.0-beta]']
+    ]
     private static final String QUOTED_YACL_DEPENDENCY = '[["dependencies.yet_another_config_lib_v3"]]'
     private static final String YACL_DEPENDENCY_HEADER = '[[dependencies.yet_another_config_lib_v3]]'
     private static final Pattern YACL_DEPENDENCY = Pattern.compile(
@@ -26,8 +28,15 @@ final class NeoForgeRuntimeMetadata {
     static final String SQLITE_LEGACY_LOGO = 'logoFile="sqlite-jdbc.png"'
     static final String SQLITE_NO_BANNER = 'bannerFile=false'
 
-    static void patchYacl(Path input, Path output) {
-        patch(input, output, 'YACL', LEGACY_ICON, SQUARE_ICON, NeoForgeRuntimeMetadata.&adaptYaclRanges)
+    static void patchYacl(Path input, Path output, String expectedVersion) {
+        patch(input, output, 'YACL', LEGACY_ICON, SQUARE_ICON) { String metadata ->
+            if (expectedVersion == '3.9.5+26.2-neoforge') return metadata
+            Map rule = YACL_RANGES[expectedVersion]
+            if (!rule || metadata.readLines()*.trim().count('version = "' + expectedVersion + '"') != 1) {
+                throw new GradleException('YACL metadata does not match the pinned NeoForge version')
+            }
+            adaptYaclRanges(metadata, rule)
+        }
     }
 
     static void patchSqlite(Path input, Path output) {
@@ -123,12 +132,12 @@ final class NeoForgeRuntimeMetadata {
         }
     }
 
-    private static String adaptYaclRanges(String metadata) {
-        if (!metadata.contains(STALE_YACL_VERSION)) return metadata
+    private static String adaptYaclRanges(String metadata, Map rule) {
+        String sourceRange = 'versionRange = "' + rule.source + '"'
         if (metadata.contains(YACL_DEPENDENCY_HEADER)) {
             throw new GradleException('YACL already contains nested dependency metadata')
         }
-        Map<String, String> ranges = [minecraft: '[26.3]', neoforge: '[26.3.0.6-beta]']
+        Map<String, String> ranges = [minecraft: rule.minecraft, neoforge: rule.neoforge]
         Set<String> adapted = [] as Set
         Matcher matcher = YACL_DEPENDENCY.matcher(metadata)
         StringBuilder result = new StringBuilder()
@@ -137,11 +146,11 @@ final class NeoForgeRuntimeMetadata {
             List<String> lines = block.readLines()*.trim()
             String dependency = ranges.keySet().find { lines.contains("modId = \"${it}\"".toString()) }
             if (dependency == null) continue
-            if (lines.count(STALE_YACL_RANGE) != 1 || !adapted.add(dependency)) {
+            if (lines.count(sourceRange) != 1 || lines.count { it.startsWith('versionRange') } != 1 || !adapted.add(dependency)) {
                 throw new GradleException('YACL has unexpected NeoForge dependency metadata')
             }
             String replacement = block.replace(QUOTED_YACL_DEPENDENCY, YACL_DEPENDENCY_HEADER)
-                    .replace(STALE_YACL_RANGE, "versionRange = \"${ranges[dependency]}\"")
+                    .replace(sourceRange, "versionRange = \"${ranges[dependency]}\"")
             matcher.appendReplacement(result, Matcher.quoteReplacement(replacement))
         }
         if (adapted != ranges.keySet()) {

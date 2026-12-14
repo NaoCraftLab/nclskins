@@ -79,8 +79,7 @@ abstract class MaterializeHistoricalReleaseSourcesTask extends DefaultTask {
             Map taggedCatalog = CatalogTools.loadCatalog(worktree)
             validateTaggedCatalog(worktree, taggedCatalog)
 
-            List<String> missingHistoricalProduction = CatalogTools.unplannedReleaseTargets(taggedCatalog, version)
-                    .collect { Map target -> AssembleReleaseTask.artifactName(target, version) }
+            List<String> missingHistoricalProduction = historicalProductionNames(taggedCatalog, version, tagCommit)
                     .findAll { String name -> !new File(existing, name).isFile() }
             if (!missingHistoricalProduction.isEmpty()) {
                 throw new IllegalStateException(
@@ -155,13 +154,57 @@ abstract class MaterializeHistoricalReleaseSourcesTask extends DefaultTask {
                 "Historical target ${target.id}")
     }
 
+    static List<String> historicalProductionNames(Map catalog, String version, String commit) {
+        Map early = catalog.targets.find { it.id == 'fabric-26.4' && it.releaseStage == 'early' }
+        if (early == null) {
+            return CatalogTools.unplannedReleaseTargets(catalog, version).collect { AssembleReleaseTask.artifactName(it, version) }
+        }
+        Map commits = [(StandaloneBackfill.VERSION): StandaloneBackfill.COMMIT,
+                       '1.3.3': 'bc343d175485e4523c398de27ffd174c69e8d664',
+                       '1.4.0-beta.4': '8689f49076371d3fab418f1fc5f3f80fd4069dfa',
+                       '1.4.0-beta.5': '8c758108266069acdb6d9a644afa985c88adc226']
+        if (!commit || commits[version] != commit || early.releaseEligible != true || early.loader?.id != 'fabric' ||
+                early.minecraft != [version: '26.4', epoch: '26.4', compileVersion: '26.4-pre-3',
+                                    predicate: '>=26.4-pre.3', runtimeVersion: '26.4-pre.3', minimumRuntimeVersion: '26.4-pre.3'] ||
+                early.artifact?.file != 'nclskins-{modVersion}+26.4-fabric.jar' || early.containsKey('compatibility') ||
+                early.compileOnlyOptionalReferences != [fancymenu: 'fabric-26.3', waveycapes: 'fabric-26.3']) {
+            throw new IllegalArgumentException('Unexpected early release source identity')
+        }
+        List<Map> historical = [early]
+        Map neo = catalog.targets.find { it.id == StandaloneBackfill.TARGET }
+        if (neo?.compileOnlyOptionalReferences?.fancymenu == 'neoforge-26.3') {
+            if (StandaloneBackfill.supports(version) || neo.releaseEligible != true ||
+                    neo.minecraft != [version: '26.4', predicate: '[26.4,)', epoch: '26.4'] ||
+                    neo.loader?.id != 'neoforge' || neo.loader.version != '26.4.0.0-beta' ||
+                    neo.containsKey('compatibility') || neo.containsKey('releaseStage') ||
+                    neo.artifact?.file != 'nclskins-{modVersion}+26.4-neoforge.jar' ||
+                    neo.compileOnlyOptionalReferences != [fancymenu: 'neoforge-26.3', waveycapes: 'neoforge-26.3',
+                                                          yet_another_config_lib_v3: 'neoforge-26.3'] ||
+                    catalog.optionalDependencies.fancymenu.versions['neoforge-26.3'] != 'WZJI2jni' ||
+                    catalog.optionalDependencies.waveycapes.artifacts['neoforge-26.3']?.versionId != 'ypIJFpel' ||
+                    catalog.optionalDependencies.yet_another_config_lib_v3.versions['neoforge-26.3'] != '3.9.7+26.3-neoforge' ||
+                    catalog.optionalDependencies.cpm.versions[neo.id] != 'XcwWaV93' ||
+                    catalog.optionalDependencies.cpm.artifacts[neo.id]?.versionId != 'XcwWaV93') {
+                throw new IllegalArgumentException('Unexpected historical NeoForge release source identity')
+            }
+            historical.add(neo)
+        }
+        Map siblings = catalog + [targets: catalog.targets.findAll { !historical.contains(it) }]
+        List selected = CatalogTools.unplannedReleaseTargets(siblings, version)
+        catalog.targets.findAll { historical.contains(it) || selected.contains(it) }.collect {
+            AssembleReleaseTask.artifactName(it, version)
+        }
+    }
+
     static void validateTaggedCatalog(File worktree, Map catalog) {
         Object buildJdk = (catalog.serverPlugin as Map)?.packaging?.buildJdk
         if (!(buildJdk instanceof Number)) {
             throw new IllegalStateException(
                     'Historical catalog has no server plugin build JDK')
         }
-        CatalogTools.releaseTargets(catalog).each { CatalogTools.repositoryRelative(worktree, it.path, 'historical target') }
+        catalog.targets.findAll { it.releaseEligible == true }.each {
+            CatalogTools.repositoryRelative(worktree, it.path, 'historical target')
+        }
     }
 
     static void runGradle(File worktree, int javaVersion, List<String> arguments) {

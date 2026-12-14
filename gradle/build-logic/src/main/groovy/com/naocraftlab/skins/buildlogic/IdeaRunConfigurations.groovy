@@ -20,7 +20,7 @@ final class IdeaRunConfigurations {
         String loader = LOADERS[target.loader.id.toString()]
         if (loader == null) throw new IllegalArgumentException("Unsupported loader ${target.loader.id}")
         if (!(runKind in RUN_KINDS)) throw new IllegalArgumentException("Unsupported run kind ${runKind}")
-        String version = minecraftVersion.replaceAll('[^A-Za-z0-9]', '')
+        String version = CatalogTools.runVersion(minecraftVersion).replaceAll('[^A-Za-z0-9]', '')
         "run${runKind}${loader}${version}"
     }
 
@@ -34,7 +34,7 @@ final class IdeaRunConfigurations {
 
     static String configurationName(Map target, String minecraftVersion, String runKind) {
         String suffix = runKind == 'LicensedClient' ? 'runClientLicensed' : "run${runKind}"
-        "${minecraftVersion}:${target.loader.id}:${suffix}"
+        "${CatalogTools.runVersion(minecraftVersion)}:${target.loader.id}:${suffix}"
     }
 
     static String fileName(Map target, String runKind) {
@@ -212,19 +212,23 @@ final class IdeaRunConfigurations {
     }
 
     static int compareVersionsDescending(String left, String right) {
-        List<Integer> leftParts = left.tokenize('.').collect { it as int }
-        List<Integer> rightParts = right.tokenize('.').collect { it as int }
+        List<String> leftId = left.tokenize('-')
+        List<String> rightId = right.tokenize('-')
+        List<Integer> leftParts = leftId.first().tokenize('.').collect { it as int }
+        List<Integer> rightParts = rightId.first().tokenize('.').collect { it as int }
         int length = Math.max(leftParts.size(), rightParts.size())
         for (int index = 0; index < length; index++) {
             int leftValue = index < leftParts.size() ? leftParts[index] : 0
             int rightValue = index < rightParts.size() ? rightParts[index] : 0
             if (leftValue != rightValue) return Integer.compare(rightValue, leftValue)
         }
-        0
+        List phases = ['snapshot', 'pre', 'rc', null]
+        int phase = phases.indexOf(rightId[1]) <=> phases.indexOf(leftId[1])
+        phase ?: ((rightId[2] ?: '0').toInteger() <=> (leftId[2] ?: '0').toInteger())
     }
 
     static String displayFolder(String minecraftVersion) {
-        minecraftVersion
+        CatalogTools.runVersion(minecraftVersion)
     }
 
     private IdeaRunConfigurations() {}

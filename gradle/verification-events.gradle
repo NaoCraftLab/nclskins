@@ -1,0 +1,23 @@
+import groovy.json.JsonOutput
+import java.nio.file.Files
+import org.gradle.api.tasks.TaskState
+import org.gradle.api.tasks.testing.Test
+
+String destination = System.getenv('NCLSKINS_EVENT_DIR')
+String invocation = System.getenv('NCLSKINS_EVENT_PROJECT')
+if (!destination || !invocation) throw new GradleException('Incomplete task event destination')
+File folder = new File(destination).canonicalFile
+if (!folder.isDirectory() || folder.parentFile != new File(System.getenv('TMPDIR')).canonicalFile ||
+        !folder.name.startsWith('ncl-events-')) throw new GradleException('Unsafe task event directory')
+String prefix = project.ext.nclskinsEventPrefix
+if (prefix.isEmpty() && invocation != rootDir.canonicalPath) {
+    throw new GradleException('Unexpected task event project')
+}
+File stream = Files.createTempFile(folder.toPath(), 'tasks-', '.jsonl').toFile()
+gradle.taskGraph.afterTask { Task task, TaskState state ->
+    String outcome = state.failure != null ? 'FAILED' : state.noSource ? 'NO-SOURCE' :
+            state.skipMessage == 'FROM-CACHE' ? 'FROM-CACHE' : state.upToDate ? 'UP-TO-DATE' :
+            state.skipped ? 'SKIPPED' : 'EXECUTED'
+    String event = JsonOutput.toJson([prefix + task.path, outcome, task instanceof Test])
+    synchronized (stream) { stream.append(event + '\n', 'UTF-8') }
+}

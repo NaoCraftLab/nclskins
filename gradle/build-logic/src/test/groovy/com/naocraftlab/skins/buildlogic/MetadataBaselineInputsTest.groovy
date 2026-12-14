@@ -95,21 +95,19 @@ tasks.register('reportFixtureHome') {
         new File(root, 'gradle').mkdirs()
         new File(root, 'gradle/targets.json').bytes = new File(repository, 'gradle/targets.json').bytes
         new File(root, 'gradle/version.properties').text = 'modVersion=1.2.2\n'
-        new File(root, 'gradle/plugin-version.properties').text = 'pluginVersion=1.2.2\npluginBuild=1\n'
+        new File(root, 'gradle/plugin-version.properties').text = 'pluginVersion=1.2.0\npluginBuild=3\n'
         new File(root, 'settings.gradle').text = "rootProject.name = 'metadata-baseline-fixture'\n"
+        String script = new File(repository, 'gradle/target-conventions.gradle').text
+        String registration = script.substring(script.indexOf('def generateTargetMetadata ='),
+                script.indexOf('def generateBlockbenchResources ='))
         new File(root, 'build.gradle').text = '''
 plugins { id 'com.naocraftlab.skins.build-tools' }
+def repositoryRoot = layout.projectDirectory
+def configuredVersion = nclskinsCatalogTools.loadVersion(projectDir)
 ['fabric', 'neoforge'].each { loader ->
-    tasks.register(loader + 'Metadata', nclskinsGenerateMetadataTaskType) {
-        catalogFile.set(layout.projectDirectory.file('gradle/targets.json'))
-        versionFile.set(layout.projectDirectory.file('gradle/version.properties'))
-        targetId.set(loader + '-26.2')
-        requiredServerPluginVersion.set(providers.environmentVariable('NCLSKINS_SERVER_PLUGIN_BASELINE')
-                .orElse('').map { nclskinsMetadataRenderer.effectiveRequiredServerPluginVersion(
-                        com.naocraftlab.skins.buildlogic.ServerPluginVersion.parts(
-                                com.naocraftlab.skins.buildlogic.ServerPluginVersion.load(projectDir)).base.toString(), it) })
-        outputDirectory.set(layout.buildDirectory.dir(loader))
-    }
+    def currentTargetId = loader + '-26.2'
+    def generatedMetadataDirectory = layout.buildDirectory.dir(loader)
+''' + registration.replace("'generateTargetMetadata'", "loader + 'Metadata'") + '''
 }
 '''
         root
@@ -166,13 +164,13 @@ plugins { id 'com.naocraftlab.skins.build-tools' }
         new File(root, 'release-plan.json').text = '{"digest":"second","path":"two"}'
         assertEquals(TaskOutcome.UP_TO_DATE, runner(root, '1.4.0').build().task(':fabricMetadata').outcome)
         Map fallback
-        [null, '', '   ', '1.2.2', null].eachWithIndex { String baseline, int index ->
+        [null, '', '   ', '1.2.0', null].eachWithIndex { String baseline, int index ->
             def result = runner(root, baseline).build()
             ['fabricMetadata', 'neoforgeMetadata'].each {
                 assertEquals(index == 0 ? TaskOutcome.SUCCESS : TaskOutcome.UP_TO_DATE,
                         result.task(':' + it).outcome)
             }
-            assertMetadata(root, '1.2.2')
+            assertMetadata(root, '1.2.0')
             Map hashes = TestFiles.treeContents(new File(root, 'build/fabric'))
             if (index == 0) fallback = hashes
             else assertEquals(fallback, hashes)
@@ -182,7 +180,7 @@ plugins { id 'com.naocraftlab.skins.build-tools' }
         ['fabricMetadata', 'neoforgeMetadata'].each {
             assertEquals(TaskOutcome.SUCCESS, changed.task(':' + it).outcome)
         }
-        assertMetadata(root, '1.2.2', '1.2.3')
+        assertMetadata(root, '1.2.0', '1.2.3')
     }
 
     @Test void explicitPropertyWinsOverAmbientBaseline() {
@@ -208,7 +206,7 @@ plugins { id 'com.naocraftlab.skins.build-tools' }
             def rejected = runner(root, invalid).buildAndFail()
             assertTrue(rejected.output.contains('NCLSKINS_SERVER_PLUGIN_BASELINE must be an exact no-v SemVer'), rejected.output)
             assertEquals(original, TestFiles.treeContents(new File(root, 'build')))
-        }
+            }
         new File(root, 'build.gradle').append('''
 tasks.named('fabricMetadata') { requiredServerPluginVersion.set('v1.4.0') }
 ''')
@@ -241,9 +239,17 @@ tasks.named('fabricMetadata') { requiredServerPluginVersion.set('v1.4.0') }
         assertMetadata(root, '1.4.0')
     }
 
-    @Test void characterizesConfiguredFunctionalBaselineForFabricAndNeoForge262() {
+    @Test void functionalBaselineIgnoresBuildOnlyBumpForFabricAndNeoForge262() {
         File root = fixture()
         runner(root, null).build()
-        assertMetadata(root, '1.2.2')
+        assertMetadata(root, '1.2.0')
+        File plugin = new File(root, 'gradle/plugin-version.properties')
+        plugin.text = 'pluginVersion=1.2.0\npluginBuild=4\n'
+        def repeat = runner(root, null).build()
+        ['fabricMetadata', 'neoforgeMetadata'].each { assertEquals(TaskOutcome.UP_TO_DATE, repeat.task(':' + it).outcome) }
+        assertMetadata(root, '1.2.0')
+        plugin.text = 'pluginVersion=1.2.1-beta.1\npluginBuild=1\n'
+        runner(root, null).build()
+        assertMetadata(root, '1.2.1-beta.1')
     }
 }

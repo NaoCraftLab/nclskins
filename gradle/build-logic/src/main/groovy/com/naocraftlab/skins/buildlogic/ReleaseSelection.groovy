@@ -70,7 +70,7 @@ final class ReleaseSelection {
         Map result = CatalogTools.affectedResult(
                 repository, catalog, productionPaths, historicalCatalogs)
         List<String> allTargets = CatalogTools.unplannedReleaseTargets(catalog, version).collect { it.id.toString() }
-        if (CatalogTools.isCpmPatchRelease(version) || !hasBaseTag || (result.targetIds as List).isEmpty()) {
+        if (version != null || !hasBaseTag || (result.targetIds as List).isEmpty()) {
             return [targetIds: allTargets, reasons: result.reasons]
         }
         List<String> selected = (result.targetIds as List).findAll { it in allTargets }

@@ -133,8 +133,7 @@ tasks.register('generateMetadata', GenerateMetadataTask) {
     versionFile.set(layout.projectDirectory.file('gradle/version.properties'))
     targetId.set('fabric-26.2')
     requiredServerPluginVersion.set(providers.environmentVariable('NCLSKINS_SERVER_PLUGIN_BASELINE')
-            .orElse('').map { MetadataRenderer.effectiveRequiredServerPluginVersion(
-                CatalogTools.loadVersion(rootDir), it) })
+            .orElse('').map { MetadataRenderer.configuredRequiredServerPluginVersion(rootDir, it) })
     outputDirectory.set(layout.buildDirectory.dir('metadata'))
 }
 '''

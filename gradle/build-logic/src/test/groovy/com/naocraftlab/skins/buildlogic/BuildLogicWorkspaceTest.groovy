@@ -93,7 +93,9 @@ class NclSkinsBuildToolsPlugin implements Plugin<Project> {
         assertTrue(repeated.contains('> Task :build-logic:jar UP-TO-DATE'))
         assertArrayEquals(rootBytes, rootClass.bytes)
         new JarFile(new File(root, 'gradle/build-logic/build/libs/nclskins-build-logic.jar')).withCloseable { archive ->
-            assertNotNull(archive.getEntry('com/naocraftlab/skins/buildlogic/NclSkinsBuildToolsPlugin.class'))
+            def entry = archive.getEntry('com/naocraftlab/skins/buildlogic/NclSkinsBuildToolsPlugin.class')
+            assertNotNull(entry)
+            assertArrayEquals(rootBytes, archive.getInputStream(entry).withCloseable { it.bytes })
         }
     }
 }

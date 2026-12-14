@@ -53,6 +53,12 @@ def targetRunLock = gradle.sharedServices.registerIfAbsent('nclskinsTargetRunLoc
     maxParallelUsages.set(1)
 }
 
+if (System.getenv('NCLSKINS_EVENT_ROOT') == rootDir.canonicalPath &&
+        System.getenv('NCLSKINS_EVENT_PROJECT') == rootDir.canonicalPath) {
+    project.ext.nclskinsEventPrefix = ''
+    apply from: new File(rootDir, 'gradle/verification-events.gradle')
+}
+
 tasks.register('clean', Delete) {
     group = 'build'
     description = 'Deletes root build outputs without touching target, run, or authored inputs.'
@@ -392,7 +398,7 @@ targetCatalog.targets.findAll { it.compatibility instanceof Map }.each { Map tar
             "buildCompatibilityRun${loader}${baseline}", TargetBuildTask) {
         group = 'build setup'
         description = "Builds ${target.id} once for its exact-version development runs."
-        configureTargetBuild(delegate, [target.id.toString()], ['build'], true, false)
+        configureTargetBuild(delegate, [target.id.toString()], [], true, false)
     }
     nclskinsCatalogTools.targetRuntimeSpecs(target).findAll { !it.baseline }.each { Map runtime ->
         IdeaRunConfigurations.RUN_KINDS.each { String runKind ->
@@ -493,6 +499,19 @@ def buildCompatibilityTarget = tasks.register('buildCompatibilityTarget', Target
             false)
 }
 
+tasks.register('verifyBuiltRuntimeCompatibility', CompatibilityVerifyTask) {
+    group = 'verification'
+    description = 'Resolves stable runtimes without rebuilding the selected production JAR.'
+    doFirst {
+        if (requestedTargetId == null || !compatibilityTargetIds.contains(requestedTargetId)) {
+            throw new GradleException('Use -PtargetId=<compatibility target>')
+        }
+    }
+    repositoryDirectory.set(layout.projectDirectory)
+    delegate.catalogFile.set(layout.projectDirectory.file('gradle/targets.json'))
+    targetId.set(requestedTargetId ?: '')
+}
+
 tasks.register('verifyRuntimeCompatibility', CompatibilityVerifyTask) {
     group = 'verification'
     description = 'Resolves every declared patch runtime against one unchanged production JAR.'
@@ -502,18 +521,14 @@ tasks.register('verifyRuntimeCompatibility', CompatibilityVerifyTask) {
     targetId.set(requestedTargetId ?: '')
 }
 
-tasks.register('verifyBuiltRuntimeCompatibility', CompatibilityVerifyTask) {
+tasks.register('verifyDevelopmentRuntimeCompatibility', CompatibilityVerifyTask) {
     group = 'verification'
-    description = 'Resolves declared compatibility runtimes against an already-built production JAR.'
-    doFirst {
-        if (requestedTargetId == null || !compatibilityTargetIds.contains(requestedTargetId)) {
-            throw new GradleException(
-                    "Use -PtargetId=<compatibility target>; available=${compatibilityTargetIds.sort()}")
-        }
-    }
+    description = 'Resolves development-only runtimes against the stable family production JAR.'
+    dependsOn 'verifyRuntimeCompatibility'
     repositoryDirectory.set(layout.projectDirectory)
     delegate.catalogFile.set(layout.projectDirectory.file('gradle/targets.json'))
     targetId.set(requestedTargetId ?: '')
+    developmentOnly.set(true)
 }
 
 ['Client', 'LicensedClient', 'Server'].each { String runKind ->
@@ -674,6 +689,7 @@ tasks.register('testAll', TargetBuildTask) {
     dependsOn gradle.includedBuild('build-logic').task(':test')
     configureTargetBuild(delegate, requestedTargetId == null ? targetIds : [requestedTargetId], ['check'], false, false)
     verifyCompatibility.set(true)
+    mustRunAfter 'buildAllTargets', 'buildServerPlugin'
 }
 
 tasks.register('testTarget', TargetBuildTask) {

@@ -1,0 +1,27 @@
+ext.nclskinsLaunchFiles = { String loader, String name ->
+    def run = tasks.named(name, JavaExec).get()
+    Set<File> paths = new LinkedHashSet<>(run.classpath.files)
+    if (loader == 'neoforge') {
+        paths.addAll(run.classpathProvider.files)
+    } else if (loader == 'forge') {
+        run.runConfig.get().allSources.each { paths.addAll(it.runtimeClasspath.files) }
+        paths.addAll(run.minecraftArtifacts.files)
+        paths.addAll(run.runtimeClasspathArtifacts.files)
+    }
+    paths
+}
+
+ext.nclskinsFabricApiModules = { String version ->
+    String group = 'net.fabricmc.fabric-api'
+    def api = configurations.detachedConfiguration(dependencies.create("${group}:fabric-api:${version}"))
+    def components = api.incoming.resolutionResult.allComponents
+    def declarations = components.findAll { component ->
+        component.moduleVersion?.group == group && component.moduleVersion.name in ['fabric-api', 'fabric-api-deprecated']
+    }.collectMany { component ->
+        component.dependencies.collect { it.requested }.findAll { it.group == group }.collect {
+            "${it.group}:${it.module}:${it.version}".toString()
+        }
+    }
+    if (!declarations) throw new GradleException("Missing Fabric API dependencies for ${version}")
+    (declarations + ["${group}:fabric-api:${version}".toString()]).sort()
+}

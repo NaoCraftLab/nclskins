@@ -83,7 +83,7 @@ final class MetadataRenderer {
         (catalog.optionalDependencies as Map).each { Object dependencyId, Object ignored ->
             String predicate = CatalogTools.optionalDependencyPredicate(
                     catalog, target, dependencyId.toString())
-            if (predicate != null) result.suggests[dependencyId.toString()] = predicate
+            if (predicate != null) result.suggests[CatalogTools.fabricDependencyId(catalog, target, dependencyId.toString())] = predicate
         }
         result.custom = [modmenu: [
                 links         : modMenuLinks(mod),
@@ -218,9 +218,7 @@ final class MetadataRenderer {
         ])
         (catalog.optionalDependencies as Map).each { Object dependencyId, Object declaration ->
             String predicate = CatalogTools.optionalDependencyPredicate(
-                    catalog, target, dependencyId.toString())
-            if (CatalogTools.isCpmPatchRelease(version) && CatalogTools.standaloneReferenceTarget(target) &&
-                    target.compileOnlyOptionalReferences.containsKey(dependencyId)) return
+                    catalog, target, dependencyId.toString(), version)
             if (predicate == null) return
             lines.addAll([
                     "[[dependencies.${id}]]",

@@ -6,6 +6,10 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 
 final class ReleaseMetadata {
+    static String channelFor(String version) {
+        version.contains('-alpha.') ? 'alpha' : version.contains('-beta.') ? 'beta' : 'release'
+    }
+
     static Map prepare(File versionFile, File pluginVersionFile, File changelogFile,
                        File pluginChangelogFile, String requestedVersion, String baselineOverride = '') {
         Map selection = ServerPluginVersion.select(requestedVersion,
@@ -16,8 +20,7 @@ final class ReleaseMetadata {
             throw new IllegalArgumentException('Release baseline override must match configured plugin functional version')
         }
         Map metadata = selection.componentKind == 'plugin-only'
-                ? [version: requestedVersion, channel: requestedVersion.contains('-alpha.') ? 'alpha' :
-                    requestedVersion.contains('-beta.') ? 'beta' : 'release',
+                ? [version: requestedVersion, channel: channelFor(requestedVersion),
                    prerelease: requestedVersion.contains('-'), notes: null]
                 : validate(versionFile, changelogFile, requestedVersion)
         Map server = selection + [publish: selection.componentKind != 'mod-only',
@@ -79,8 +82,7 @@ final class ReleaseMetadata {
                     "CHANGELOG.md section '${expectedHeading}' must contain release notes")
         }
 
-        String channel = releaseTag.contains('-alpha.')
-                ? 'alpha' : releaseTag.contains('-beta.') ? 'beta' : 'release'
+        String channel = channelFor(releaseTag)
         [
                 version   : releaseTag,
                 channel   : channel,

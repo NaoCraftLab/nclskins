@@ -100,12 +100,18 @@ final class BukkitRuntimeDetectorTest {
     }
 
     @Test
-    void supportsPurpur263WithAuthlib10Adapter() {
+    void supportsExactPurpurVersionsWithAuthlib10Adapter() {
         ExactAdapterSelector<BukkitNativeAdapter> selector = BukkitAdapterCatalog.selector();
 
         assertTrue(selector.select(purpur("26.3")).supported());
         assertEquals("paper-authlib10", selector.select(purpur("26.3")).load().id());
-        assertFalse(selector.select(purpur("26.4")).supported());
+        String version = BukkitRuntimeDetector.minecraftVersion("26.4.build.2665-experimental");
+        assertEquals("26.4", version);
+        assertTrue(selector.select(purpur(version)).supported());
+        BukkitNativeAdapter adapter = selector.select(purpur(version)).load();
+        assertEquals("paper-authlib10", adapter.id());
+        assertEquals(purpur(version), adapter.identity());
+        assertFalse(selector.select(purpur("26.4.1")).supported());
     }
 
     @Test

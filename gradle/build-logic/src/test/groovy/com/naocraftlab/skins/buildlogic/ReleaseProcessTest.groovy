@@ -56,7 +56,7 @@ final class ReleaseProcessTest {
                 new File(System.getenv('TMPDIR') ?: System.getProperty('java.io.tmpdir')).toPath(),
                 'release-plan-test-').toFile()
         try {
-            Map plan = ReleasePlan.seal(validPlan() + [components: [[id: 'fabric-26.3', build: true]], buildTargetIds: ['fabric-26.3']])
+            Map plan = ReleasePlan.seal(validPlan())
             File file = new File(directory, 'plan.json')
             Files.writeString(file.toPath(), CatalogTools.json(plan))
             assertEquals(plan, ReleasePlan.load(file))
@@ -80,19 +80,23 @@ final class ReleaseProcessTest {
                     [activeVersion: ' '], [activeVersion: ' 1.2.0 '], [activeVersion: 120],
                     [activeVersion: 'v1.2.0'], [activeVersion: '1.2.0.1'],
                     [activeVersion: '01.2.0'], [activeVersion: '1.2.0-beta.0'],
-                    [activeVersion: '1.2.0-rc.1'], [schemaVersion: 1], [sealed: false],
+                    [activeVersion: '1.2.0-rc.1'], [schemaVersion: 1], [sealed: false], [pluginVersion: '1.2.0'],
                     [currentVersion: '1.4.1'], [sourceCommit: 'c' * 40]]
             mutations.eachWithIndex { Map mutation, int index ->
                 Map changed = CatalogTools.materialize(valid) as Map
                 if (index == 0) changed.serverState.remove('activeVersion')
                 else changed.serverState.putAll(mutation)
-                file.text = CatalogTools.json(ReleasePlan.seal(changed))
+                assertThrows(IllegalStateException) { ReleasePlan.seal(changed) }
+                changed.digest = CatalogTools.sha256(CatalogTools.json(changed).getBytes('UTF-8'))
+                file.text = CatalogTools.json(changed)
                 IllegalStateException error = assertThrows(IllegalStateException) { ReleasePlan.load(file) }
                 assertTrue(error.message.contains('server plugin state'), error.message)
             }
             [null, [], 'invalid'].each { Object state ->
                 Map changed = new LinkedHashMap(valid) + [serverState: state]
-                file.text = CatalogTools.json(ReleasePlan.seal(changed))
+                assertThrows(IllegalStateException) { ReleasePlan.seal(changed) }
+                changed.digest = CatalogTools.sha256(CatalogTools.json(changed).getBytes('UTF-8'))
+                file.text = CatalogTools.json(changed)
                 assertThrows(IllegalStateException) { ReleasePlan.load(file) }
             }
         } finally { directory.deleteDir() }
@@ -106,19 +110,19 @@ final class ReleaseProcessTest {
         try {
             File file = new File(directory, 'plan.json')
             [null, '', 140, 'v1.4.0', '1.4.0.1', '01.4.0', '1.4.0-beta.0'].each { Object version ->
-                Map invalid = [schemaVersion: 1, version: version, sourceCommit: 'a' * 40,
-                        tagCommit: 'b' * 40, components: [], buildTargetIds: [],
-                        serverState: [schemaVersion: 1, sealed: true, currentVersion: version,
-                                      sourceCommit: 'b' * 40, activeVersion: '1.2.0']]
-                file.text = CatalogTools.json(ReleasePlan.seal(invalid))
+                Map invalid = validPlan()
+                invalid.version = invalid.serverState.currentVersion = version
+                assertThrows(IllegalStateException) { ReleasePlan.seal(invalid) }
+                invalid.digest = CatalogTools.sha256(CatalogTools.json(invalid).getBytes('UTF-8'))
+                file.text = CatalogTools.json(invalid)
                 assertThrows(IllegalStateException) { ReleasePlan.load(file) }
             }
         } finally { directory.deleteDir() }
     }
+
     private static Map validPlan() {
         Map selection = ServerPluginVersion.select('1.4.0', '1.4.0', '1.2.0.1')
-        [schemaVersion: 2, version: '1.4.0', requestedVersion: '1.4.0', componentKind: 'mod-only',
-         sourceCommit: 'a' * 40, tagCommit: 'b' * 40, components: [], buildTargetIds: [], buildPlugin: false,
-         serverState: [schemaVersion: 2, sealed: true, activeVersion: '1.2.0', reason: 'mod-only', publish: false] + selection]
+        StableFamilyReleaseTest.modPlan('1.4.0') + [schemaVersion: 2, requestedVersion: '1.4.0', componentKind: 'mod-only',
+                serverState: [schemaVersion: 2, sealed: true, activeVersion: '1.2.0', reason: 'mod-only', publish: false] + selection]
     }
 }

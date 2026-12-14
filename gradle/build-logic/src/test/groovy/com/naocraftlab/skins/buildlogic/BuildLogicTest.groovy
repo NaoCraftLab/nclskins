@@ -421,15 +421,15 @@ public final class TmpProbe {
                 assertEquals(catalog.mod.descriptions.en_us, metadata.description)
                 assertEquals(catalog.mod.contact, metadata.contact)
                 Map expectedSuggestions = [
-                        modmenu    : ">=${target.loader.modMenuVersion}".toString(),
-                        fancymenu: '*',
-                        sqlite_jdbc              : catalog.optionalDependencies.sqlite_jdbc.predicates.fabric,
+                        modmenu                  : ">=${target.loader.modMenuVersion}".toString(),
+                        cpm                      : '*',
+                        'sqlite-jdbc'            : catalog.optionalDependencies.sqlite_jdbc.predicates.fabric,
                         yet_another_config_lib_v3: CatalogTools.optionalDependencyPredicate(catalog, target, 'yet_another_config_lib_v3')
                 ]
-                expectedSuggestions.cpm = '*'
                 assertEquals(expectedSuggestions, metadata.suggests)
                 assertFalse(metadata.depends.containsKey('cpm'))
                 assertTrue(metadata.mixins.any { it == 'nclskins.cpm.mixins.json' || it.config == 'nclskins.cpm.mixins.json' })
+                assertEquals(target.metadata.mixins, metadata.mixins.findAll { it.environment == 'client' }*.config)
                 assertEquals(true, metadata.custom.modmenu.update_checker)
                 assertEquals([
                         'modmenu.modrinth'              : 'https://modrinth.com/mod/nclskins',
@@ -500,10 +500,11 @@ public final class TmpProbe {
         IdeaRunConfigurations.orderedModRuntimes(catalog).each { Map runtime ->
             Map target = runtime.target as Map
             String minecraftVersion = runtime.minecraftVersion.toString()
+            String displayVersion = minecraftVersion.split('-', 2)[0]
             assertEquals([
-                    "${minecraftVersion}:${target.loader.id}:runClient".toString(),
-                    "${minecraftVersion}:${target.loader.id}:runClientLicensed".toString(),
-                    "${minecraftVersion}:${target.loader.id}:runServer".toString()
+                    "${displayVersion}:${target.loader.id}:runClient".toString(),
+                    "${displayVersion}:${target.loader.id}:runClientLicensed".toString(),
+                    "${displayVersion}:${target.loader.id}:runServer".toString()
             ], IdeaRunConfigurations.RUN_KINDS.collect { String runKind ->
                 IdeaRunConfigurations.configurationName(target, minecraftVersion, runKind)
             })
@@ -531,7 +532,7 @@ public final class TmpProbe {
                                 .find { it.@name == 'scriptParameters' }.@value.toString())
                 assertEquals('', configuration.ExternalSystemSettings.option
                         .find { it.@name == 'vmOptions' }.@value.toString())
-                assertEquals(IdeaRunConfigurations.displayFolder(minecraftVersion),
+                assertEquals(displayVersion,
                         configuration.@folderName.toString())
                 assertFalse(rendered.contains('python'))
                 assertFalse(rendered.contains('do' + 'cs/'))
@@ -551,8 +552,7 @@ public final class TmpProbe {
                     .find { it.@name == 'taskNames' }.list.option.@value.toString())
             assertEquals('-PnclskinsDevLogging=true ' +
                     "-PnclskinsBuildLogicWorkspace=${taskName.toLowerCase(Locale.ROOT)}" +
-                    ' --project-cache-dir "$PROJECT_DIR$/.gradle/workspaces/' +
-                    taskName.toLowerCase(Locale.ROOT) + '"',
+                    ' --project-cache-dir "$PROJECT_DIR$/.gradle/workspaces/' + taskName.toLowerCase(Locale.ROOT) + '"',
                     configuration.ExternalSystemSettings.option
                             .find { it.@name == 'scriptParameters' }.@value.toString())
             assertEquals('', configuration.ExternalSystemSettings.option
@@ -563,9 +563,10 @@ public final class TmpProbe {
                 IdeaRunConfigurations.RUN_KINDS.size() +
                 catalog.serverPluginTopologies.size(), taskNames.size())
         List<String> configurationNames = IdeaRunConfigurations.orderedConfigurationNames(catalog)
-        assertEquals(91, configurationNames.size())
-        assertEquals(91, configurationNames.toSet().size())
-        assertFalse(configurationNames.contains('26.4:bungeecord:paper:runProxy'))
+        assertEquals(taskNames.size(), configurationNames.size())
+        assertEquals(taskNames.size(), configurationNames.toSet().size())
+        assertEquals(['26.4:paper:runServer', '26.4:purpur:runServer', '26.4:velocity:paper:runProxy'],
+                configurationNames.findAll { it.startsWith('26.4:') && !(it.split(':')[1] in ['fabric', 'neoforge']) })
         assertTrue(configurationNames.containsAll([
                 '26.3:paper:runServer', '26.3:folia:runServer',
                 '26.4:paper:runServer', '26.4:velocity:paper:runProxy',
@@ -704,11 +705,11 @@ public final class TmpProbe {
             assertEquals('runClient', client[-2])
             assertEquals('--dry-run', client[-1])
             assertEquals(TargetRuntime.wrapper(repository, catalog, target).absolutePath, client.first())
-            assertTrue(client.contains(
-                    "-PnclskinsBuildLogicWorkspace=${IdeaRunConfigurations.buildLogicWorkspace(target, target.minecraft.version.toString(), 'Client')}".toString()))
+            String workspace = 'target-' + IdeaRunConfigurations.buildLogicWorkspace(
+                    target, target.minecraft.version.toString(), 'Client')
+            assertTrue(client.contains("-PnclskinsBuildLogicWorkspace=${workspace}".toString()))
             assertTrue(client.contains('--project-cache-dir'))
-            assertEquals(new File(repository, '.gradle/workspaces/' +
-                    IdeaRunConfigurations.buildLogicWorkspace(target, target.minecraft.version.toString(), 'Client')).path,
+            assertEquals(new File(repository, '.gradle/workspaces/' + workspace).path,
                     client[client.indexOf('--project-cache-dir') + 1])
             assertTrue(TargetRunTask.command(
                     repository, catalog, target, 'Client', true, true)
@@ -721,7 +722,7 @@ public final class TmpProbe {
             List<String> server = TargetRunTask.command(repository, catalog, target, 'Server', true)
             assertTrue(server.contains('runServer'))
             [client, licensed, server].each { List<String> command ->
-                assertEquals(target.id == 'fabric-26.4' ? ['-PnclskinsRunMinecraftVersion=26.4'] : [],
+                assertEquals([],
                         command.findAll { it.startsWith('-PnclskinsRunMinecraftVersion=') })
             }
             int port = target.development.serverPort as int
@@ -812,7 +813,8 @@ public final class TmpProbe {
                 '26.2': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia',
                          'Velocity Paper', 'BungeeCord Paper'],
                 '26.3': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia',
-                         'Velocity Paper', 'BungeeCord Paper']
+                         'Velocity Paper', 'BungeeCord Paper'],
+                '26.4': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Velocity Paper']
         ]
         expectedNames.each { String version, List<String> names ->
             List<Map<String, String>> entries = RunDirectorySupport.serverEntries(catalog, version)
@@ -912,14 +914,14 @@ public final class TmpProbe {
             }
             writeArtifact(metadata)
             byte[] original = Files.readAllBytes(input)
-            NeoForgeRuntimeMetadata.patchYacl(input, output)
+            NeoForgeRuntimeMetadata.patchYacl(input, output, '3.9.7+26.3-neoforge')
             new ZipFile(output.toFile()).withCloseable { ZipFile zip ->
                 String actual = zip.getInputStream(zip.getEntry(NeoForgeRuntimeMetadata.METADATA))
                         .withCloseable { new String(it.readAllBytes(), 'UTF-8') }
                 assertEquals(2, actual.count('[[dependencies.yet_another_config_lib_v3]]'))
                 assertEquals(1, actual.count('[["dependencies.yet_another_config_lib_v3"]]'))
                 assertEquals(1, actual.count('versionRange = "[26.3]"'))
-                assertEquals(1, actual.count('versionRange = "[26.3.0.6-beta]"'))
+                assertEquals(1, actual.count('versionRange = "[26.3.0.0-beta]"'))
                 assertEquals(1, actual.count('versionRange = "[26.2,26.3)"'))
                 assertArrayEquals(nested, zip.getInputStream(zip.getEntry('META-INF/jarjar/nested.jar'))
                         .withCloseable { it.readAllBytes() })
@@ -927,8 +929,30 @@ public final class TmpProbe {
             assertArrayEquals(original, Files.readAllBytes(input))
             writeArtifact(metadata.replace('modId = "minecraft"', 'modId = "not-minecraft"'))
             Path rejected = directory.resolve('rejected.jar')
-            assertThrows(GradleException) { NeoForgeRuntimeMetadata.patchYacl(input, rejected) }
+            assertThrows(GradleException) { NeoForgeRuntimeMetadata.patchYacl(input, rejected, '3.9.7+26.3-neoforge') }
             assertFalse(Files.exists(rejected))
+            String current = metadata.replace('3.9.7+26.3', '3.9.12+26.4')
+                    .replace('[26.2,26.3)', '[26.4,26.5)')
+            writeArtifact(current)
+            NeoForgeRuntimeMetadata.patchYacl(input, output, '3.9.12+26.4-neoforge')
+            new ZipFile(output.toFile()).withCloseable { ZipFile zip ->
+                String actual = zip.getInputStream(zip.getEntry(NeoForgeRuntimeMetadata.METADATA))
+                        .withCloseable { it.getText('UTF-8') }
+                assertEquals(2, actual.count('[[dependencies.yet_another_config_lib_v3]]'))
+                assertEquals(1, actual.count('versionRange = "[26.4]"'))
+                assertEquals(1, actual.count('versionRange = "[26.4.0.0-beta]"'))
+                assertEquals(1, actual.count('versionRange = "[26.4,26.5)"'))
+                assertArrayEquals(nested, zip.getInputStream(zip.getEntry('META-INF/jarjar/nested.jar'))
+                        .withCloseable { it.readAllBytes() })
+            }
+            [metadata, current.replace('version = ', 'version='),
+             current.replace('modId = "minecraft"', 'modId = "neoforge"'),
+             current.replace('[26.4,26.5)', '[26.3,26.4)'),
+             current.replace('modId = "neoforge"', 'modId = "unknown"')].each { changed ->
+                writeArtifact(changed)
+                assertThrows(GradleException) { NeoForgeRuntimeMetadata.patchYacl(input, rejected, '3.9.12+26.4-neoforge') }
+                assertFalse(Files.exists(rejected))
+            }
         } finally {
             directory.toFile().deleteDir()
         }

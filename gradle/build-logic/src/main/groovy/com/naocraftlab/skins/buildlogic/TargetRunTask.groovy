@@ -74,14 +74,11 @@ abstract class TargetRunTask extends DefaultTask {
         File targetDirectory = new File(root, target.path.toString())
         File wrapper = TargetRuntime.wrapper(root, catalog, target)
         String nativeTask = kind == 'LicensedClient' ? 'runClientLicensed' : "run${kind}".toString()
-        String workspace = IdeaRunConfigurations.buildLogicWorkspace(
+        String workspace = 'target-' + IdeaRunConfigurations.buildLogicWorkspace(
                 target, target.minecraft.version.toString(), kind)
         List<String> command = [wrapper.absolutePath, '-p', targetDirectory.absolutePath,
                                 '--no-daemon', "-PnclskinsBuildLogicWorkspace=${workspace}".toString(),
                                 '--project-cache-dir', new File(root, ".gradle/workspaces/${workspace}").absolutePath]
-        if (target.development.runMinecraftVersion != null) {
-            command.add("-PnclskinsRunMinecraftVersion=${target.development.runMinecraftVersion}".toString())
-        }
         command.add(nativeTask)
         if (developmentLogging) command.add('-PnclskinsDevLogging=true')
         if (kind == 'Server') {

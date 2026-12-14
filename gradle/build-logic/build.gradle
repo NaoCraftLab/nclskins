@@ -13,6 +13,13 @@ if (buildLogicWorkspace != null) {
 
 group = 'com.naocraftlab.skins.build'
 
+def eventRepository = new File(rootDir, '../..').canonicalFile
+if (buildLogicWorkspace == null && System.getenv('NCLSKINS_EVENT_ROOT') == eventRepository.path &&
+        System.getenv('NCLSKINS_EVENT_PROJECT') in [rootDir.canonicalPath, eventRepository.path]) {
+    project.ext.nclskinsEventPrefix = System.getenv('NCLSKINS_EVENT_PROJECT') == rootDir.canonicalPath ? '' : ':build-logic'
+    apply from: new File(eventRepository, 'gradle/verification-events.gradle')
+}
+
 repositories {
     mavenCentral()
 }
@@ -30,6 +37,10 @@ java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(17)
     }
+}
+
+tasks.named('processResources') {
+    from('../targets.json') { into 'release' }
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -53,16 +64,41 @@ tasks.withType(Test).configureEach {
             .withPropertyName('submissionProjectionContractSources')
             .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(
+            file('../../settings.gradle'),
+            file('../../gradlew'),
+            file('build.gradle'),
+            file('settings.gradle'),
+            file('../../gradle/waveycapes-conventions.gradle'),
+            fileTree('../loader-conventions') { include '*.gradle' },
+            fileTree('../../targets') { include '*/*/build.gradle', '*/*/settings.gradle' },
             file('../../gradle/version.properties'),
             file('../../gradle/plugin-version.properties'),
             file('../../gradle/targets.json'),
             file('../../build.gradle'),
+            file('../../gradle/verification-events.gradle'),
+            file('../../gradle/target-conventions.gradle'),
+            file('../../gradle/launch-classpaths.gradle'),
+            file('../../gradle/target-plugins.gradle'),
+            file('../../gradle/wrapper/gradle-wrapper.properties'),
+            file('../../gradle/wrapper/gradle-wrapper.jar'),
+            file('../../gradle/wrappers/forge-legacy/gradle/wrapper/gradle-wrapper.properties'),
+            file('../../gradle/wrappers/forge-legacy/gradle/wrapper/gradle-wrapper.jar'),
             file('../../CHANGELOG.md'),
             file('../../PLUGIN_CHANGELOG.md'),
             file('../../.github/workflows/release.yml'),
             file('../../.github/workflows/publish-update-catalog.yml'))
             .withPropertyName('rootReleaseFiles')
             .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(fileTree('../../targets') {
+        include '1.20.1/fabric/build/classes/java/main/**/CapeTranslucentFoilMaterial.class',
+                '1.20.1/fabric/build/classes/java/main/**/RemotePlayerPreviewRenderer.class',
+                '1.20.1/fabric/build/classes/java/main/**/CapeLayerTransparencyMixin.class',
+                '1.21.1/fabric/build/classes/java/client/**/VanillaAppearancePreviewRenderer.class',
+                '1.21.1/fabric/build/classes/java/client/**/CapeLayerTransparencyMixin.class'
+    }).withPropertyName('capeBindingClasses').withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(fileTree('../../compat/capabilities/appearance') { include '*/src/main/**' },
+            fileTree('../../compat/capabilities/preview') { include '*/src/main/**' })
+            .withPropertyName('capeBindingSources').withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(fileTree('../../compat/capabilities/textures') { include '**/*.java' },
             fileTree('../../compat/capabilities/appearance/local-player-skin') { include '**/*.java' },
             fileTree('../../client-contract/src/main/java') { include '**/*.java' })

@@ -136,7 +136,8 @@ jobs:
     if: >-
       always() && !cancelled() && needs.plan.result == 'success' &&
       needs.plan.outputs.resumed != 'true' &&
-      (needs.components.result == 'success' || needs.components.result == 'skipped')
+      ((needs.plan.outputs.build == 'true' && needs.components.result == 'success') ||
+       (needs.plan.outputs.build == 'false' && needs.components.result == 'skipped'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

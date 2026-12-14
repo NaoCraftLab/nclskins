@@ -1,0 +1,20 @@
+def catalogFile = new File(settings.settingsDir, '../../../gradle/targets.json')
+def pins = new groovy.json.JsonSlurper().parse(catalogFile).plugins
+def versions = [
+        'fabric-loom': pins.loom,
+        'net.fabricmc.fabric-loom': pins.loom,
+        'net.neoforged.moddev': pins.modDevGradle,
+        'net.minecraftforge.gradle': pins.forgeGradle,
+        'org.parchmentmc.librarian.forgegradle': pins.librarian,
+        'org.spongepowered.mixin': pins.mixinGradle
+]
+settings.pluginManagement.resolutionStrategy.eachPlugin { request ->
+    String pluginId = request.requested.id.id
+    if (versions.containsKey(pluginId)) {
+        String pin = versions[pluginId]
+        if (request.requested.version != null || !(pin ==~ /[0-9]+\.[0-9]+\.[0-9]+/)) {
+            throw new GradleException("${pluginId} requires an exact version from gradle/targets.json only")
+        }
+        request.useVersion(pin)
+    }
+}

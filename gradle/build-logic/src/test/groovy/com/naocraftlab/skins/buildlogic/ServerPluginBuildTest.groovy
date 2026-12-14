@@ -8,15 +8,27 @@ import static org.junit.jupiter.api.Assertions.*
 
 final class ServerPluginBuildTest {
     @Test
-    void paper264TopologiesKeepVersionMatchedRuntimesAndForwarding() {
+    void plugin264TopologiesKeepVersionMatchedRuntimesAndForwarding() {
         Map catalog = CatalogTools.loadCatalog(new File('../..').canonicalFile)
         List<Map> runs = catalog.serverPluginTopologies.findAll { it.minecraft == '26.4' }
-        assertEquals(['26.4-paper-standalone', '26.4-paper-velocity'], runs*.id)
-        assertEquals(['paper'], catalog.serverPlugin.compatibility['26.4'])
+        assertEquals(['26.4-paper-standalone', '26.4-paper-velocity', '26.4-purpur-standalone'], runs*.id)
+        assertEquals(['paper', 'purpur'], catalog.serverPlugin.compatibility['26.4'])
+        assertEquals([[server: 26065], [proxy: 26066, lobby: 26067, target: 26068], [server: 26069]],
+                runs*.ports)
+        List purpurPins = catalog.serverPluginRuntimes.findAll {
+            it.platform == runs[2].kernel && it.version == runs[2].minecraft
+        }
+        assertEquals(['purpur-26.4'], purpurPins*.id)
+        assertEquals('2665', purpurPins.first().build)
+        assertEquals('ALPHA', purpurPins.first().channel)
+        assertEquals(25, purpurPins.first().javaRelease)
+        Map purpur = ServerPluginRuntimeSupport.managedFiles(runs[2], '', '')
+        assertTrue(purpur['server/server.properties'].contains('server-port=26069\n'))
+        assertTrue(purpur['server/server.properties'].contains('online-mode=true\n'))
         assertEquals('velocity-4.3.2-snapshot-54', ServerPluginRuntimeSupport.proxyRuntime(catalog, runs[1]).id)
-        assertEquals(['LAN', 'Fabric', 'NeoForge', 'Paper', 'Velocity Paper'],
+        assertEquals(['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Velocity Paper'],
                 RunDirectorySupport.serverEntries(catalog, '26.4')*.name)
-        assertEquals([25565, 25581, 25582, 26065, 26066],
+        assertEquals([25565, 25581, 25582, 26065, 26069, 26066],
                 RunDirectorySupport.serverEntries(catalog, '26.4').collect { it.ip.split(':').last().toInteger() })
         Map velocity = ServerPluginRuntimeSupport.managedFiles(runs[1], 'fixture-token', '')
         ['lobby', 'target'].each { role ->

@@ -420,6 +420,28 @@ final class UpdateCatalogGeneratorTest {
     }
 
     @Test
+    void promotionReusesOnlyExactGithubHistoryWithoutChangingMarketplaceAssets() {
+        Map promoted = CatalogTools.materialize(catalog) as Map
+        Map target = CatalogTools.selectTarget(promoted, 'neoforge-26.4')
+        List releases = [release('1.4.0-beta.6', ['fabric-26.4']), release('1.3.4', [target.id])]
+        byte[] bytes = JsonOutput.toJson(releases).getBytes(StandardCharsets.UTF_8)
+        List inventory = GithubReleaseInventory.parse(catalog, bytes)
+        Map previous = UpdateCatalogSite.nativeCatalog(catalog, inventory, target.id)
+        assertFalse(previous.containsKey('26.4.1'))
+        target.compatibility = [minecraftVersions: ['26.4', '26.4.1'],
+                loaderVersions: ['26.4': target.loader.version, '26.4.1': '26.4.1.0-beta'],
+                serverPorts: ['26.4': target.development.serverPort, '26.4.1': 25999]]
+        List after = GithubReleaseInventory.parse(promoted, bytes)
+        assertEquals(inventory, after)
+        Map current = UpdateCatalogSite.nativeCatalog(promoted, after, target.id)
+        assertEquals(['1.3.4'], current['26.4.1'].keySet().toList())
+        assertEquals(previous['26.4'], current['26.4.1'])
+        assertEquals('1.3.4', current.promos['26.4.1-latest'])
+        assertFalse(JsonOutput.toJson(current).contains('-rc-'))
+        assertArrayEquals(bytes, JsonOutput.toJson(releases).getBytes(StandardCharsets.UTF_8))
+    }
+
+    @Test
     void multiRuntimeBackfillUpdatesEveryAliasWithoutChangingSiblingTargets() {
         String version = '1.0.0-beta.3'
         List<Map> beforeInventory = parse([

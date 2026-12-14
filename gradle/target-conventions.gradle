@@ -38,6 +38,12 @@ if (matches.size() != 1) {
         "Target catalog must contain exactly one entry for path ${projectRelativePath}")
 }
 
+if (System.getenv('NCLSKINS_EVENT_ROOT') == repositoryRoot.asFile.canonicalPath &&
+        System.getenv('NCLSKINS_EVENT_PROJECT') == repositoryRoot.asFile.canonicalPath) {
+    project.ext.nclskinsEventPrefix = '[' + matches.first().id + '] '
+    apply from: new File(repositoryRoot.asFile, 'gradle/verification-events.gradle')
+}
+
 def spec = matches[0]
 def capabilityProbe = providers.gradleProperty('nclskinsCapabilityProbe').orNull
 if (capabilityProbe != null) {
@@ -78,8 +84,7 @@ repositories {
 
 def sqliteDevelopmentArtifact = nclskinsCatalogTools.optionalDevelopmentArtifact(
         catalog, spec, 'sqlite_jdbc')
-def sqlitePins = catalog.optionalDependencies.sqlite_jdbc.developmentVersions
-if (sqliteDevelopmentArtifact == null && !(targetId == 'neoforge-26.4' && sqlitePins.containsKey(targetId) && sqlitePins[targetId] == null)) {
+if (sqliteDevelopmentArtifact == null) {
     throw new GradleException("Missing SQLite development artifact for ${targetId}")
 }
 def sqliteArtifactRuntime = configurations.create('nclskinsSqliteArtifactRuntime') {
@@ -95,15 +100,12 @@ def sqliteClientRuntime = configurations.create('nclskinsSqliteClientRuntime') {
     transitive = false
     visible = false
 }
-if (sqliteDevelopmentArtifact != null) {
-    dependencies.add(sqliteArtifactRuntime.name, sqliteDevelopmentArtifact.coordinate.toString())
-    def sqliteClientDependency = spec.loader.id == 'forge'
-            ? fg.deobf(sqliteDevelopmentArtifact.coordinate.toString())
-            : sqliteDevelopmentArtifact.coordinate.toString()
-    dependencies.add(sqliteClientRuntime.name, sqliteClientDependency)
-}
+dependencies.add(sqliteArtifactRuntime.name, sqliteDevelopmentArtifact.coordinate.toString())
+def sqliteClientDependency = spec.loader.id == 'forge'
+        ? fg.deobf(sqliteDevelopmentArtifact.coordinate.toString())
+        : sqliteDevelopmentArtifact.coordinate.toString()
+dependencies.add(sqliteClientRuntime.name, sqliteClientDependency)
 def verifySqliteClientRuntime = tasks.register('verifySqliteClientRuntime') {
-    onlyIf('an exact SQLite development artifact is available') { sqliteDevelopmentArtifact != null }
     doLast {
         Set<File> sourceArtifacts = sqliteArtifactRuntime.resolve()
         if (sourceArtifacts.size() != 1) {
@@ -143,7 +145,7 @@ if (spec.loader.id == 'forge') {
                 "sqlite-${sqliteDevelopmentArtifact.version}-forge-manifest.jar"))
     }
     sqliteClientClasspath = files(patchedSqliteRuntime)
-} else if (spec.loader.id == 'neoforge' && spec.minecraft.version in ['26.2', '26.3']) {
+} else if (spec.loader.id == 'neoforge' && spec.minecraft.version in ['26.2', '26.3', '26.4']) {
     def patchRuntimeMetadataTaskType = nclskinsCatalogTools.getClassLoader().loadClass(
             'com.naocraftlab.skins.buildlogic.PatchNeoForgeRuntimeMetadataTask')
     def patchedSqliteRuntime = tasks.register(
@@ -434,7 +436,53 @@ tasks.register('captureCapabilityAbi', nclskinsCapabilityAbiTaskType) {
     delegate.resolutionClasspath.from(abiSourceSet.compileClasspath)
 }
 
+apply from: repositoryRoot.file('gradle/launch-classpaths.gradle').asFile
+def launchVerifier = nclskinsCatalogTools.getClassLoader().loadClass('com.naocraftlab.skins.buildlogic.LaunchClasspath')
+def resolvedStack = nclskinsCatalogTools.getClassLoader().loadClass('com.naocraftlab.skins.buildlogic.ResolvedStack')
+def verifyResolvedStack = tasks.register('verifyResolvedStack') {
+    group = 'verification'
+    dependsOn verifySqliteClientRuntime
+    dependsOn sqliteClientClasspath
+    dependsOn tasks.matching { it.name == 'patchYaclRuntimeMetadata' }
+    def baseline = [minecraftVersion: spec.minecraft.version, loaderVersion: spec.loader.version,
+                    apiVersion: spec.loader.apiVersion, standalone: false]
+    List apiModules = []
+    if (spec.loader.id == 'fabric') {
+        doFirst { apiModules = nclskinsFabricApiModules(baseline.apiVersion) }
+    }
+    [abiSourceSet.compileClasspathConfigurationName, abiSourceSet.runtimeClasspathConfigurationName].each { name ->
+        def configuration = configurations.named(name).get()
+        def report = layout.buildDirectory.file("reports/resolved-${name}.json")
+        inputs.files(configuration)
+        doLast {
+            def graph = configuration.incoming.resolutionResult.allComponents.collect { it.moduleVersion?.toString() }.findAll().sort()
+            def versions = resolvedStack.verify(catalog, spec, baseline, graph, configuration.files,
+                    name == abiSourceSet.compileClasspathConfigurationName, true)
+            if (spec.loader.id == 'fabric') {
+                resolvedStack.verifyApiModules(graph, apiModules, spec.artifact.remapJar)
+            }
+            def result = report.get().asFile
+            result.parentFile.mkdirs()
+            result.setText(groovy.json.JsonOutput.toJson([target: spec.id, components: graph, mods: versions]), 'UTF-8')
+        }
+    }
+    doLast {
+        File patchedYacl = tasks.findByName('patchYaclRuntimeMetadata')?.outputArtifact?.get()?.asFile
+        def launches = ['runClient', 'runClientLicensed', 'runServer'].collectEntries { name ->
+            def paths = nclskinsLaunchFiles(spec.loader.id, name)
+            [(name): launchVerifier.verify(catalog, spec, baseline, name, paths, sqliteClientClasspath.files, false, apiModules, patchedYacl)]
+        }
+        layout.buildDirectory.file('reports/launch-classpaths.json').get().asFile.setText(
+                groovy.json.JsonOutput.toJson(launches), 'UTF-8')
+    }
+}
+
+tasks.matching { it.name in ['runClient', 'runClientLicensed', 'runServer'] }.configureEach {
+    dependsOn verifyResolvedStack
+}
+
 def capabilityAbiTask = tasks.register('verifyCapabilityAbi', nclskinsCapabilityAbiTaskType) {
+    dependsOn verifyResolvedStack
     dependsOn tasks.named(abiSourceSet.classesTaskName)
     delegate.productClasspath.from(abiSourceSet.output, sourceSets.main.output)
     group = 'verification'

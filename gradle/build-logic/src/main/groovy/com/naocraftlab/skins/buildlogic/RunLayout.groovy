@@ -17,7 +17,7 @@ final class RunLayout {
         String directory = RUN_DIRECTORIES[runKind]
         if (directory == null) throw new IllegalArgumentException("Unsupported run kind ${runKind}")
         new File(repository,
-                "runs/${segment(minecraftVersion)}/${segment(target.loader.id)}/${directory}")
+                "runs/${segment(CatalogTools.runVersion(minecraftVersion))}/${segment(target.loader.id)}/${directory}")
     }
 
     static File topologyDirectory(File repository, Map topology) {

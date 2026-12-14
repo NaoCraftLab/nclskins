@@ -31,7 +31,7 @@ if (targetSpec.loader.id == 'fabric' && compileScope == 'modCompileOnly') {
         def intermediary = loom.getClass().getClassLoader()
                 .loadClass('net.fabricmc.loom.api.mappings.layered.MappingsNamespace')
                 .enumConstants.find { it.name() == 'INTERMEDIARY' }
-        classpath.setFrom(publicAbi, loom.getMinecraftJarsCollection(intermediary))
+        classpath.setFrom(publicAbi, loom.getMinecraftJars(intermediary))
         addNestedDependencies.set(false)
         useMixinAP.set(false)
         destinationDirectory.set(layout.buildDirectory.dir('waveycapes-abi/named'))

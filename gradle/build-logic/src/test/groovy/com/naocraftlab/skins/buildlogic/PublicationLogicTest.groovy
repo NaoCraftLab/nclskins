@@ -236,7 +236,8 @@ final class PublicationLogicTest {
                             fixture, ['rev-parse', '1.0.0-alpha.2^{commit}']).trim(),
                     selection.sourceCommit)
             assertEquals('1.0.0-alpha.1', selection.baseTag)
-            assertEquals(['forge-1.20.1'], selection.targetIds)
+            assertEquals(CatalogTools.releaseTargets(catalog)*.id, selection.targetIds)
+            assertTrue(selection.reasons.containsKey('forge-1.20.1'))
         } finally {
             fixture.deleteDir()
         }
@@ -431,7 +432,7 @@ final class PublicationLogicTest {
     }
 
     @Test
-    void earlyCurseForgeReadbackRecognizesItsBucketWithoutAcceptingAnotherCoordinate() {
+    void stableCurseForgeReadbackRejectsEarlyGamesAndOtherCoordinates() {
         Map target = desired('fabric-26.4')
         Map parent = exactCurseForge(target)
         Map child = exactCurseForgeSources(target)
@@ -622,7 +623,7 @@ final class PublicationLogicTest {
                 'velocity', 'bungeecord'
         ], AssembleReleaseTask.serverPluginLoaders(catalog.serverPlugin.compatibility as Map))
         assertEquals([
-                '1.20.1', '1.21.1', '1.21.11', '26.1', '26.1.1', '26.1.2', '26.2', '26.3', '26.4'
+                '1.20.1', '1.21.1', '1.21.11', '26.1.1', '26.1.2', '26.2', '26.3', '26.4'
         ], AssembleReleaseTask.serverPluginGameVersions(catalog))
         assertEquals([17, 21, 25], AssembleReleaseTask.serverPluginJavaReleases(catalog))
     }
@@ -878,22 +879,22 @@ final class PublicationLogicTest {
         try {
             File assets = new File(bundle, 'assets')
             assertTrue(assets.mkdir())
-            File mod = new File(assets, 'nclskins-1.2.3-beta.4-fabric-1.20.1.jar')
-            File sources = new File(assets, 'nclskins-1.2.3-beta.4-fabric-1.20.1-sources.jar')
             File notes = new File(bundle, 'release-notes.md')
-            Files.write(mod.toPath(), 'mod'.bytes)
-            Files.write(sources.toPath(), 'sources'.bytes)
             Files.writeString(notes.toPath(), 'Changes\n')
-            Map modAsset = asset(mod, 'mod', 'fabric-1.20.1')
-            Map sourcesAsset = asset(sources, 'mod-sources', 'fabric-1.20.1')
-            Map target = AssembleReleaseTask.publicationTarget(
-                    catalog, CatalogTools.selectTarget(catalog, 'fabric-1.20.1'), release,
-                    modAsset, sourcesAsset)
+            List<Map> targets = CatalogTools.releaseTargets(catalog).collect { Map spec ->
+                File mod = new File(assets, AssembleReleaseTask.artifactName(spec, release.version))
+                File source = new File(assets, AssembleReleaseTask.sourceArtifactName(spec, release.version))
+                Files.writeString(mod.toPath(), mod.name)
+                Files.writeString(source.toPath(), source.name)
+                AssembleReleaseTask.publicationTarget(catalog, spec, release,
+                        asset(mod, 'mod', spec.id), asset(source, 'mod-sources', spec.id))
+            }
+            File sources = new File(assets, targets.first().sourcesAsset.file)
             Map manifest = [
                     schemaVersion: 4, mode: 'tag', version: release.version, channel: release.channel,
                     prerelease: true, sourceCommit: 'a' * 40, tagCommit: 'b' * 40,
-                    baseTag: '1.2.3-beta.3', targetCount: 1,
-                    selectedTargetIds: ['fabric-1.20.1'], platforms: catalog.mod.platforms,
+                    baseTag: '1.2.3-beta.3', targetCount: targets.size(),
+                    selectedTargetIds: targets*.id, platforms: catalog.mod.platforms,
                     releaseNotes: [file: notes.name, sha256: ReleaseBundle.sha256(notes), text: 'Changes\n'],
                     serverPlugin: [publish: false, reason: 'unchanged',
                                    activeVersion: '1.0.0', previousActiveVersion: '1.0.0',
@@ -901,7 +902,7 @@ final class PublicationLogicTest {
                                    protocolIds: ['command-v1'], matrixId: 'official-v1',
                                    artifact: null, sourcesArtifact: null, publication: null,
                                    publications: [:]],
-                    targets: [target], assets: [modAsset, sourcesAsset]
+                    targets: targets, assets: targets.collectMany { [it.asset, it.sourcesAsset] }
             ]
             Files.writeString(new File(bundle, 'release-manifest.json').toPath(), JsonOutput.toJson(manifest))
 
@@ -1348,7 +1349,7 @@ final class PublicationLogicTest {
     }
 
     @ParameterizedTest
-    @CsvSource(['fabric-1.20.1,1.20.1,17', 'fabric-26.4,26.4-snapshot,25'])
+    @CsvSource(['fabric-1.20.1,1.20.1,17', 'fabric-26.4,26.4,25'])
     void curseForgeUploadSendsProductionThenSourcesChild(String id, String game, int javaRelease) {
         HttpServer server = HttpServer.create(new InetSocketAddress('127.0.0.1', 0), 0)
         List<String> authentication = new CopyOnWriteArrayList<>()
@@ -1542,7 +1543,7 @@ final class PublicationLogicTest {
     private static Map exactCurseForge(Map target) {
         [
                 id: 42, displayName: target.name, releaseType: 2,
-                gameVersions: (target.id == 'fabric-26.4' ? ['26.4-snapshot'] : target.gameVersions as List) +
+                gameVersions: (target.gameVersions as List) +
                         [PublicationSupport.loaderDisplayName(target.loader), 'Client', 'Server',
                          "Java ${target.javaRelease}"],
                 fileName: target.asset.file,

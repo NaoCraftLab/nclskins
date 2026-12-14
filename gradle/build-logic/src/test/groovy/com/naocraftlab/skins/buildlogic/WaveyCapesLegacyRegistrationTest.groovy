@@ -212,6 +212,10 @@ class WaveyCapesLegacyRegistrationTest {
         Map safe = WaveyLegacyComposition.safeProvider(input)
         assertEquals('cpw.mods.bootstraplauncher.BootstrapLauncher', safe.mainClass)
         assertEquals(['--launchTarget', 'forgeclientdev', '--gameDir', '.'], safe.args)
+        ['-Dfml.gameLayerLibraries=', '-Dfml.pluginLayerLibraries='].each { flag ->
+            assertEquals([flag], WaveyLegacyComposition.safeProvider(input + [jvmArgs: [flag]]).jvmArgs)
+            assertThrows(IllegalArgumentException) { WaveyLegacyComposition.safeProvider(input + [jvmArgs: [flag + 'foreign.jar']]) }
+        }
         ['--accessToken', '--username', '--userProperties'].each { option ->
             assertThrows(IllegalArgumentException) { WaveyLegacyComposition.safeProvider(input + [mainClass: safe.mainClass, args: [option, 'not-a-secret']]) }
         }

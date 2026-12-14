@@ -16,12 +16,16 @@ abstract class PatchNeoForgeRuntimeMetadataTask extends DefaultTask {
     @Input
     abstract Property<String> getArtifactKind()
 
+    @Input
+    @Optional
+    abstract Property<String> getExpectedYaclVersion()
+
     @TaskAction
     void patch() {
         switch (artifactKind.get()) {
             case 'yacl':
                 NeoForgeRuntimeMetadata.patchYacl(
-                        inputArtifact.get().asFile.toPath(), outputArtifact.get().asFile.toPath())
+                        inputArtifact.get().asFile.toPath(), outputArtifact.get().asFile.toPath(), expectedYaclVersion.get())
                 break
             case 'sqlite':
                 NeoForgeRuntimeMetadata.patchSqlite(

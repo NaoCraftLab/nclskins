@@ -20,6 +20,9 @@ final class ReleaseLogicTest {
             def remote = { String branch -> branch == 'main' ? main : source }
             assertEquals(source, ReleaseProcess.admit(work, '1.4.0-beta.1', 'workflow_dispatch',
                     'refs/heads/release/1.4.0', source, false, remote).source)
+            assertEquals('Push must select the exact mod tag', assertThrows(IllegalStateException) {
+                ReleaseProcess.admit(work, '1.4.0.2-beta.1', 'push', 'refs/tags/1.4.0.2-beta.1', source, false, remote)
+            }.message)
             ReleaseSelection.git(work, ['tag', '1.4.0-beta.1'])
             assertEquals(main, ReleaseProcess.admit(work, '1.4.0-beta.1', 'push',
                     'refs/tags/1.4.0-beta.1', source, false, remote).catalog)
@@ -203,9 +206,20 @@ final class ReleaseLogicTest {
         assertTrue(workflow.contains('resume_run:'))
         assertFalse(workflow.contains('fullCheck'))
         assertFalse(workflow.contains('  checks:'))
+        assertTrue(workflow.contains('needs: [plan, components]'))
+        assertFalse(workflow.contains('needs.checks.'))
+        assertFalse(workflow.contains('checkRelease'))
         String components = workflow.substring(workflow.indexOf('  components:'), workflow.indexOf('  bundle:'))
         assertTrue(components.contains('NCLSKINS_SERVER_PLUGIN_BASELINE: ${{ needs.plan.outputs.baseline }}'))
+        String bundle = workflow.substring(workflow.indexOf('  bundle:'), workflow.indexOf('  publish:'))
+        assertTrue(bundle.contains("needs.plan.outputs.build == 'false' && needs.components.result == 'skipped'"))
+        assertTrue(bundle.contains("needs.plan.outputs.build == 'true' && needs.components.result == 'success'"))
+        assertTrue(bundle.contains("needs.plan.outputs.resumed != 'true'"))
+        assertTrue(workflow.contains('EVENT_NAME: ${{ github.event_name }}'))
+        assertTrue(workflow.contains('EVENT_REF: ${{ github.ref }}'))
+        assertTrue(workflow.contains('RESUME_RUN: ${{ inputs.resume_run }}'))
         assertFalse(workflow.contains('historical_ref'))
+        assertTrue(workflow.indexOf('Final preflight without writes') > 0)
         assertTrue(workflow.indexOf('Final preflight without writes') <
                 workflow.indexOf('Publish missing marketplace files'))
         assertTrue(workflow.indexOf('Publish missing marketplace files') <
@@ -220,7 +234,6 @@ final class ReleaseLogicTest {
         ['checkRelease', 'fullCheck', 'testAll', 'jq ', 'gh api', 'git fetch', '.agents/', 'openspec/'].each {
             assertFalse(workflow.contains(it), it)
         }
-        assertTrue(workflow.contains('needs: [plan, components]'))
         assertTrue(workflow.contains('run: ./gradlew planRelease -PreleaseTag="$VERSION"'))
     }
 
@@ -228,10 +241,20 @@ final class ReleaseLogicTest {
     void componentBuildsInstallAndExportEveryCatalogBuildJdkWithoutSecrets() {
         String workflow = new File(repository, '.github/workflows/release.yml').text
         String components = workflow.substring(workflow.indexOf('  components:'), workflow.indexOf('  bundle:'))
-        Set<Integer> required = ([17] + CatalogTools.loadCatalog(repository).targets.collect { it.java.buildJdk as int }).toSet()
-        required.each { version ->
-            assertTrue(components.contains("java-version: '${version}'"))
-            assertTrue(components.contains('NCLSKINS_JAVA' + version + ': ${{ steps.java' + version + '.outputs.path }}'))
+        Map<Integer, String> setupIds = [17: 'java17', 21: 'java21', 25: 'java25']
+        Set<Integer> required = ([17] + CatalogTools.loadCatalog(repository).targets.collect {
+            it.java.buildJdk as int
+        }).toSet()
+        assertEquals(required, setupIds.keySet())
+        setupIds.each { Integer version, String id ->
+            String marker = '        id: ' + id + '\n'
+            int start = components.indexOf(marker)
+            assertTrue(start > 0, "JDK ${version} setup")
+            int end = components.indexOf('\n      - ', start)
+            String step = components.substring(start, end < 0 ? components.length() : end)
+            assertTrue(step.contains("java-version: '${version}'"), "JDK ${version} version")
+            assertTrue(components.contains('NCLSKINS_JAVA' + version + ': ${{ steps.' + id + '.outputs.path }}'),
+                    "JDK ${version} component environment")
         }
         assertFalse(components.contains('secrets.'))
         assertFalse(components.contains('contents: write'))
