@@ -174,7 +174,8 @@ class BuildReceiptTest {
         File artifact = new File(root, 'target/build/libs/mod.jar')
         File report = new File(root, 'build/compatibility-runs/example/verification.json')
         report.parentFile.mkdirs()
-        report.text = JsonOutput.toJson([target: 'example', artifact: artifact.canonicalPath,
+        report.text = JsonOutput.toJson([schemaVersion: 2, target: 'example', artifact: artifact.canonicalPath,
+                bindings: [[runtimeVersion: 'example', apiVersion: null, sha256: BuildReceipt.hash(artifact)]],
                 sha256: BuildReceipt.hash(artifact), runtimes: [[minecraftVersion: 'example', loaderVersion: 'loader']]])
         BuildReceipt.publish(root, catalog, initial, initial, 'fullCheck')
         assertTrue(BuildReceipt.status(root, catalog, initial).reusable)

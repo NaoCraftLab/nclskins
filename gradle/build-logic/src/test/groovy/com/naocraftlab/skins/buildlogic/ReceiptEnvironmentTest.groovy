@@ -23,6 +23,7 @@ class ReceiptEnvironmentTest {
         new File(root, 'toolchains').mkdirs()
         new File(root, 'toolchains/build.gradle').text = "plugins { id 'java' }\n"
         new File(root, 'gradle/version.properties').text = 'modVersion=1.2.2\n'
+        new File(root, 'gradle/plugin-version.properties').text = 'pluginVersion=1.2.0\npluginBuild=3\n'
         Map catalog = [targets: [[id: 'example', path: 'target', java: [buildJdk: 17],
                                   artifact: [file: 'mod.jar']]], serverPlugin: [packaging: [buildJdk: 17]]]
         new File(root, 'gradle/targets.json').text = JsonOutput.toJson(catalog)
@@ -110,9 +111,9 @@ tasks.register('statusReceipt') {
         assertEquals(original, BuildReceipt.hash(receipt))
         runner(root, '1.4.0.1', 'publishReceipt').buildAndFail()
         assertEquals(original, BuildReceipt.hash(receipt))
-        [null, '', '   ', '1.2.2'].each { String baseline ->
+        [null, '', '   ', '1.2.0'].each { String baseline ->
             runner(root, baseline, 'captureReceipt').build()
-            assertEquals('1.2.2', read(root, 'build/capture.json').environment.requiredServerPluginVersion)
+            assertEquals('1.2.0', read(root, 'build/capture.json').environment.requiredServerPluginVersion)
         }
     }
 

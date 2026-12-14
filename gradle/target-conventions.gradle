@@ -38,6 +38,12 @@ if (matches.size() != 1) {
         "Target catalog must contain exactly one entry for path ${projectRelativePath}")
 }
 
+if (System.getenv('NCLSKINS_EVENT_ROOT') == repositoryRoot.asFile.canonicalPath &&
+        System.getenv('NCLSKINS_EVENT_PROJECT') == repositoryRoot.asFile.canonicalPath) {
+    project.ext.nclskinsEventPrefix = '[' + matches.first().id + '] '
+    apply from: new File(repositoryRoot.asFile, 'gradle/verification-events.gradle')
+}
+
 def spec = matches[0]
 def capabilityProbe = providers.gradleProperty('nclskinsCapabilityProbe').orNull
 if (capabilityProbe != null) {
@@ -342,10 +348,11 @@ def generateTargetMetadata = tasks.register('generateTargetMetadata', nclskinsGe
     description = 'Generates loader metadata from gradle/targets.json.'
     delegate.catalogFile.set(repositoryRoot.file('gradle/targets.json'))
     delegate.versionFile.set(repositoryRoot.file('gradle/version.properties'))
+    delegate.pluginVersionFile.set(repositoryRoot.file('gradle/plugin-version.properties'))
     delegate.targetId.set(currentTargetId)
     delegate.requiredServerPluginVersion.set(
             providers.environmentVariable('NCLSKINS_SERVER_PLUGIN_BASELINE').orElse('').map {
-                nclskinsMetadataRenderer.effectiveRequiredServerPluginVersion(configuredVersion, it)
+                nclskinsMetadataRenderer.configuredRequiredServerPluginVersion(repositoryRoot.asFile, it)
             })
     delegate.outputDirectory.set(generatedMetadataDirectory)
 }
@@ -442,7 +449,52 @@ tasks.register('captureCapabilityAbi', nclskinsCapabilityAbiTaskType) {
     delegate.resolutionClasspath.from(abiSourceSet.compileClasspath)
 }
 
+apply from: repositoryRoot.file('gradle/launch-classpaths.gradle').asFile
+def launchVerifier = nclskinsCatalogTools.getClassLoader().loadClass('com.naocraftlab.skins.buildlogic.LaunchClasspath')
+def resolvedStack = nclskinsCatalogTools.getClassLoader().loadClass('com.naocraftlab.skins.buildlogic.ResolvedStack')
+def verifyResolvedStack = tasks.register('verifyResolvedStack') {
+    group = 'verification'
+    dependsOn verifySqliteClientRuntime
+    dependsOn sqliteClientClasspath
+    dependsOn tasks.matching { it.name == 'patchYaclRuntimeMetadata' }
+    def baseline = [minecraftVersion: spec.minecraft.version, loaderVersion: spec.loader.version,
+                    apiVersion: spec.loader.apiVersion, standalone: false]
+    List apiModules = []
+    if (spec.loader.id == 'fabric') {
+        doFirst { apiModules = nclskinsFabricApiModules(baseline.apiVersion) }
+    }
+    [abiSourceSet.compileClasspathConfigurationName, abiSourceSet.runtimeClasspathConfigurationName].each { name ->
+        def configuration = configurations.named(name).get()
+        def report = layout.buildDirectory.file("reports/resolved-${name}.json")
+        inputs.files(configuration)
+        doLast {
+            def graph = configuration.incoming.resolutionResult.allComponents.collect { it.moduleVersion?.toString() }.findAll().sort()
+            def versions = resolvedStack.verify(catalog, spec, baseline, graph, configuration.files,
+                    name == abiSourceSet.compileClasspathConfigurationName, true)
+            if (spec.loader.id == 'fabric') {
+                resolvedStack.verifyApiModules(graph, apiModules, spec.artifact.remapJar)
+            }
+            def result = report.get().asFile
+            result.parentFile.mkdirs()
+            result.setText(groovy.json.JsonOutput.toJson([target: spec.id, components: graph, mods: versions]), 'UTF-8')
+        }
+    }
+    doLast {
+        def launches = ['runClient', 'runClientLicensed', 'runServer'].collectEntries { name ->
+            def paths = nclskinsLaunchFiles(spec.loader.id, name)
+            [(name): launchVerifier.verify(catalog, spec, baseline, name, paths, sqliteClientClasspath.files, false, apiModules)]
+        }
+        layout.buildDirectory.file('reports/launch-classpaths.json').get().asFile.setText(
+                groovy.json.JsonOutput.toJson(launches), 'UTF-8')
+    }
+}
+
+tasks.matching { it.name in ['runClient', 'runClientLicensed', 'runServer'] }.configureEach {
+    dependsOn verifyResolvedStack
+}
+
 def capabilityAbiTask = tasks.register('verifyCapabilityAbi', nclskinsCapabilityAbiTaskType) {
+    dependsOn verifyResolvedStack
     dependsOn tasks.named(abiSourceSet.classesTaskName)
     delegate.productClasspath.from(abiSourceSet.output, sourceSets.main.output)
     group = 'verification'

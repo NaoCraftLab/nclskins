@@ -247,17 +247,12 @@ abstract class AssembleReleaseTask extends DefaultTask {
     }
 
     static List<String> publicationGameVersions(Map target, String version = null) {
-        if (CatalogTools.isEarlyReleaseTarget(target) && version != CatalogTools.CPM_PATCH_RELEASE) {
-            return [CatalogTools.minecraftCompileVersion(target)]
-        }
-        target.compatibility instanceof Map
-                ? (target.compatibility.minecraftVersions as List).collect { it.toString() }
-                : [target.minecraft.version.toString()]
+        CatalogTools.stableGameVersions(target)
     }
 
     static Map publicationTarget(Map catalog, Map target, Map release, Map asset, Map sourcesAsset) {
-        boolean references = CatalogTools.standaloneReferenceTarget(target)
-        boolean standalone = references && release.version == StandaloneBackfill.VERSION
+        boolean references = target.compileOnlyOptionalReferences instanceof Map
+        boolean standalone = target.id == StandaloneBackfill.TARGET && release.version == StandaloneBackfill.VERSION
         if (!CatalogTools.releaseTargets(catalog, release.version.toString()).contains(target)) {
             throw new IllegalArgumentException(
                     "${target.id}: non-release-eligible target cannot enter publication metadata")
@@ -296,10 +291,6 @@ abstract class AssembleReleaseTask extends DefaultTask {
                 sourcesAsset : sourcesAsset
         ]
         if (standalone) publication.releaseNotes = StandaloneBackfill.DISCLOSURE
-        if (CatalogTools.isEarlyReleaseTarget(target) && release.version != CatalogTools.CPM_PATCH_RELEASE) {
-            publication.releaseStage = target.releaseStage
-            publication.runtimeVersion = target.minecraft.runtimeVersion
-        }
         publication
     }
 
@@ -476,22 +467,7 @@ abstract class AssembleReleaseTask extends DefaultTask {
     }
 
     static List<String> serverPluginGameVersions(Map catalog) {
-        Set<String> backendVersions = (catalog.serverPlugin.compatibility as Map)
-                .keySet().collect { it.toString() } as Set<String>
-        LinkedHashSet<String> result = [] as LinkedHashSet<String>
-        CatalogTools.releaseTargets(catalog).each { Map target ->
-            List<String> versions = target.compatibility instanceof Map
-                    ? target.compatibility.minecraftVersions as List<String>
-                    : [target.minecraft.version.toString()]
-            versions.each { String version ->
-                if (backendVersions.contains(version) ||
-                        backendVersions.any { it.startsWith(version + '.') }) {
-                    result.add(version)
-                }
-            }
-        }
-        result.addAll(backendVersions)
-        result as List<String>
+        (catalog.serverPlugin.compatibility as Map).keySet().collect { it.toString() }
     }
 
     static List<Integer> serverPluginJavaReleases(Map catalog) {

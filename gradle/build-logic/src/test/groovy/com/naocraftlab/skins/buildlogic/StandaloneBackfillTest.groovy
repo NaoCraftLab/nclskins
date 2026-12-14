@@ -47,15 +47,16 @@ class StandaloneBackfillTest {
         assertEquals(catalog.targets*.id, ReleaseSelection.selectFromPaths(root, catalog, [], false, [], version).targetIds)
         assertEquals(catalog.targets*.id, ReleaseSelection.selectFromPaths(root, catalog,
                 ['targets/1.20.1/forge/build.gradle'], true, [], version).targetIds)
-        ['1.3.2', '1.3.4', null].each { other ->
-            assertFalse(ReleaseSelection.selectFromPaths(root, catalog, [], false, [], other).targetIds.contains(target.id))
+        assertFalse(ReleaseSelection.selectFromPaths(root, catalog, [], false, [], '1.3.2').targetIds.contains(target.id))
+        ['1.4.0-beta.6', '1.3.4', null].each { other ->
+            assertTrue(ReleaseSelection.selectFromPaths(root, catalog, [], false, [], other).targetIds.contains(target.id))
         }
     }
 
     @Test void sealedCpmReleaseRejectsChangedRelationsNotesAndVersion() {
         Map catalog = CatalogTools.loadCatalog(root)
         String version = '1.3.3'
-        Map release = [version: version, channel: 'release', notes: 'CPM startup fix']
+        Map release = [version: version, channel: 'release', prerelease: false, notes: 'CPM startup fix']
         List components = CatalogTools.releaseTargets(catalog, version).collect { target ->
             AssembleReleaseTask.publicationTarget(catalog, target, release,
                     ReleasePlan.placeholder(AssembleReleaseTask.artifactName(target, version), 'mod', target.id),
@@ -66,7 +67,7 @@ class StandaloneBackfillTest {
         Map plan = [schemaVersion: 1, version: version, mode: 'tag', sourceCommit: commit, tagCommit: commit,
                     serverState: [schemaVersion: 1, sealed: true, currentVersion: version,
                                   sourceCommit: commit, activeVersion: '1.2.0'],
-                    release: release, components: components, buildTargetIds: components*.id, buildPlugin: false]
+                    platforms: catalog.mod.platforms, release: release, components: components, buildTargetIds: components*.id, buildPlugin: false]
         File file = new File(temp, 'cpm-plan.json')
         file.text = CatalogTools.json(ReleasePlan.seal(plan))
         assertEquals(catalog.targets*.id, ReleasePlan.load(file).buildTargetIds)
@@ -114,11 +115,11 @@ class StandaloneBackfillTest {
         assertEquals(cf.changelog, PublicationSupport.curseForgeSourcesMetadata(view,candidate,'123').changelog)
         assertTrue(['CPM','FancyMenu','WaveyCapes','YACL','has not been verified'].every { mr.changelog.contains(it) })
         assertEquals('Shared changelog',manifest.releaseNotes.text)
-        assertThrows(IllegalArgumentException) {
-            AssembleReleaseTask.publicationTarget(catalog,target,release + [version:'1.3.4'],[:],[:])
-        }
+        Map next = AssembleReleaseTask.publicationTarget(catalog, target, release + [version: '1.3.4'], [:], [:])
+        assertFalse(next.containsKey('releaseNotes'))
+        assertTrue(next.dependencies.modrinth*.projectId.contains('h1E7sQNL'))
         assertTrue(MetadataRenderer.neoforge(catalog,target,'1.3.2').contains('updateJSONURL='))
-        assertFalse(MetadataRenderer.neoforge(catalog,target,'1.3.4').contains('updateJSONURL='))
+        assertTrue(MetadataRenderer.neoforge(catalog,target,'1.3.4').contains('updateJSONURL='))
         catalog.optionalDependencies.fancymenu.versions['neoforge-26.3'] = 'other'
         assertThrows(IllegalArgumentException) { CatalogTools.releaseTargets(catalog,'1.3.2') }
         assertThrows(IllegalArgumentException) { CatalogTools.releaseTargets(catalog,'1.3.3') }
@@ -129,7 +130,8 @@ class StandaloneBackfillTest {
         Map plan = approvedPlan()
         File file = new File(temp,'plan.json'); file.text = CatalogTools.json(ReleasePlan.seal(plan))
         assertEquals([StandaloneBackfill.TARGET], ReleasePlan.load(file).buildTargetIds)
-        [ { it.tagObject = '0'*40 }, { it.tagCommit = '1'*40 }, { it.existingRelease.id++ },
+        [ { it.release.notes += '!' }, { it.components.last().historicalFabricListing = true },
+          { it.tagObject = '0'*40 }, { it.tagCommit = '1'*40 }, { it.existingRelease.id++ },
           { it.existingRelease.body += ' ' }, { it.existingRelease.name += '!' },
           { it.pluginReplacement = [file:'plugin.jar'] }, { it.buildPlugin = true },
           { it.buildTargetIds += 'fabric-26.3' }, { it.components.first().build = true },
@@ -155,12 +157,14 @@ class StandaloneBackfillTest {
             components.add([id:id, asset:[file:row.file,sha256:row.sha256],sourcesAsset:[file:row.file.replace('.jar','-sources.jar'),sha256:row.sourceSha256],
                     build:false,preserve:true,states:[modrinth:[action:'skip',remoteId:row.modrinth],curseforge:[action:'upload-source',remoteId:row.curseforge]]])
         }
+        components.find { it.id == 'fabric-26.4' }.historicalFabricListing = true
         Map target = CatalogTools.selectTarget(catalog,StandaloneBackfill.TARGET)
         components.add(AssembleReleaseTask.publicationTarget(catalog,target,[version:version,channel:'release'],
                 [file:StandaloneBackfill.FILE],[file:StandaloneBackfill.FILE.replace('.jar','-sources.jar')]) +
                 [build:true,preserve:false,states:[modrinth:[action:'upload'],curseforge:[action:'upload']]])
         [schemaVersion:1,version:version,mode:'backfill',tagObject:StandaloneBackfill.TAG,tagCommit:StandaloneBackfill.COMMIT,
          sourceCommit:'a'*40, existingRelease:[id:466518979,body:'## Mod Changelog\n\n'+body+'\n',name:'NCL Skins 1.3.2',prerelease:false],
+         release:[version:version,channel:'release',prerelease:false,notes:body+'\n'],
          serverState:state,platforms:catalog.mod.platforms,components:components,preservedGithub:preserved,buildPlugin:false,
          pluginReplacement:null,buildTargetIds:[StandaloneBackfill.TARGET]]
     }

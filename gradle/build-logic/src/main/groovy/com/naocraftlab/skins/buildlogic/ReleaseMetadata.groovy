@@ -6,10 +6,14 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 
 final class ReleaseMetadata {
+    static String channelFor(String version) {
+        version.contains('-alpha.') ? 'alpha' : version.contains('-beta.') ? 'beta' : 'release'
+    }
+
     static Map pluginOnly(File repository, String version) {
         Map selection = ServerPluginVersion.select(version, CatalogTools.loadVersion(repository), ServerPluginVersion.load(repository))
         if (selection.kind != 'plugin-only') throw new IllegalArgumentException('Not a plugin-only release')
-        String channel = version.contains('-alpha.') ? 'alpha' : version.contains('-beta.') ? 'beta' : 'release'
+        String channel = channelFor(version)
         [version: version, channel: channel, prerelease: channel != 'release', notes: '']
     }
 
@@ -62,8 +66,7 @@ final class ReleaseMetadata {
                     "CHANGELOG.md section '${expectedHeading}' must contain release notes")
         }
 
-        String channel = releaseTag.contains('-alpha.')
-                ? 'alpha' : releaseTag.contains('-beta.') ? 'beta' : 'release'
+        String channel = channelFor(releaseTag)
         [
                 version   : releaseTag,
                 channel   : channel,

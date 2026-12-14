@@ -56,7 +56,10 @@ final class StandaloneBackfill {
                     expected.file.replace('.jar', '-sources.jar') != c.sourcesAsset.file ||
                     expected.modrinth != c.states.modrinth.remoteId || expected.curseforge != c.states.curseforge.remoteId
         }
-        if (changed || others*.id.toSet() != original.keySet() || historical.size() != original.size() ||
+        if (plan.release?.version != VERSION || plan.release.channel != 'release' || plan.release.prerelease != false ||
+                plan.existingRelease.body != '## Mod Changelog\n\n' + plan.release.notes ||
+                plan.components.any { it.id == 'fabric-26.4' ? it.historicalFabricListing != true : it.containsKey('historicalFabricListing') } ||
+                changed || others*.id.toSet() != original.keySet() || historical.size() != original.size() ||
                 plan.platforms != [modrinth: [projectId: 'axxWLWkK', slug: 'nclskins'], curseforge: [projectId: 1637371, slug: 'nclskins']] ||
                 plan.components.any { it.platforms != null } || plan.mode != 'backfill' || plan.serverState.reason != 'mod-only' || plan.serverState.publish != false ||
                 plan.serverState.sourceCommit != COMMIT || plan.buildPlugin != false || plan.pluginReplacement != null ||

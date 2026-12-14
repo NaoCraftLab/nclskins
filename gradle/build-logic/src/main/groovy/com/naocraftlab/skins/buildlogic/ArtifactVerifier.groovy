@@ -138,6 +138,8 @@ final class ArtifactVerifier {
         String filename = target.artifact.file.toString().replace('{modVersion}', version)
         File artifact = new File(root, "${target.path}/build/libs/${filename}")
         if (!artifact.isFile()) { errors.add("${target.id}: missing production artifact ${artifact}"); return }
+        MetadataRenderer.verifyServerCompatibility(artifact, catalog, MetadataRenderer.configuredRequiredServerPluginVersion(
+                root, System.getenv('NCLSKINS_SERVER_PLUGIN_BASELINE')), errors)
         ZipFile zip
         try { zip = new ZipFile(artifact) } catch (Exception error) { errors.add("${target.id}: invalid JAR: ${error.message}"); return }
         zip.withCloseable { archive ->
@@ -383,9 +385,10 @@ final class ArtifactVerifier {
             return
         }
         String metadata = new String(read(archive, 'META-INF/jarjar/metadata.json'), StandardCharsets.UTF_8)
-        if (!metadata.contains('io.github.llamalad7') ||
-                !metadata.contains('mixinextras-forge') ||
-                !metadata.contains(version)) {
+        def jars = new groovy.json.JsonSlurper().parseText(metadata).jars
+        if (!(jars instanceof List) || jars.size() != 1 || jars[0].path != payload ||
+                jars[0].identifier != [group: 'io.github.llamalad7', artifact: 'mixinextras-forge'] ||
+                jars[0].version?.artifactVersion != version || jars[0].version?.range != "[${version},)") {
             errors.add("${target.id}: MixinExtras JarJar metadata does not pin ${version}")
         }
     }
@@ -452,7 +455,12 @@ final class ArtifactVerifier {
         List expectedRuntimes = (target.compatibility.minecraftVersions as List).collect { Object mc ->
             [minecraftVersion: mc, loaderVersion: target.compatibility.loaderVersions[mc]]
         }
-        if (report.target != target.id || report.artifact != artifact.canonicalPath ||
+        List bindings = expectedRuntimes.collect { Map runtime ->
+            [runtimeVersion: runtime.minecraftVersion, sha256: digest,
+             apiVersion: target.compatibility.apiVersions?.get(runtime.minecraftVersion) ?: target.loader?.apiVersion]
+        }
+        if (!digest || report.schemaVersion != 2 || report.bindings != bindings ||
+                report.target != target.id || report.artifact != artifact.canonicalPath ||
                 report.sha256 != digest || report.runtimes != expectedRuntimes) {
             errors.add("${target.id}: runtime compatibility report differs from the current production JAR or catalog")
         }
@@ -544,7 +552,7 @@ final class ArtifactVerifier {
             Map expectedSuggestions = [modmenu: ">=${target.loader.modMenuVersion}".toString()]
             (catalog.optionalDependencies as Map).each { Object dependencyId, Object ignored ->
                 String predicate = CatalogTools.optionalDependencyPredicate(catalog, target, dependencyId.toString())
-                if (predicate != null) expectedSuggestions[dependencyId.toString()] = predicate
+                if (predicate != null) expectedSuggestions[CatalogTools.fabricDependencyId(catalog, target, dependencyId.toString())] = predicate
             }
             if (metadata.suggests != expectedSuggestions) errors.add("${target.id}: Fabric suggestions differ from catalog")
             if (metadata.custom != [modmenu: [links: MetadataRenderer.modMenuLinks(catalog.mod as Map), update_checker: true]]) errors.add("${target.id}: Fabric Mod Menu card metadata differs from catalog")
@@ -560,9 +568,7 @@ final class ArtifactVerifier {
             ZipEntry entry = archive.getEntry(path)
             if (entry == null) { errors.add("${target.id}: missing ${path}"); return }
             String text = new String(read(archive, path), StandardCharsets.UTF_8)
-            String expectedText = MetadataRenderer.render(catalog, target, version,
-                    MetadataRenderer.effectiveRequiredServerPluginVersion(
-                            version, System.getenv('NCLSKINS_SERVER_PLUGIN_BASELINE')))[path]
+            String expectedText = LoaderBackend.require(loader).metadata(catalog, target, version)[path]
             if (text != expectedText) errors.add("${target.id}: ${path} differs from catalog-generated metadata")
             if (loader == 'neoforge') {
                 CatalogTools.validateMixinDeclarations(

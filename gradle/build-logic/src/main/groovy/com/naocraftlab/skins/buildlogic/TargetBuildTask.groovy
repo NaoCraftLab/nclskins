@@ -87,17 +87,20 @@ abstract class TargetBuildTask extends DefaultTask {
         File targetDirectory = new File(root, target.path.toString())
         File wrapper = TargetRuntime.wrapper(root, catalog, target)
         String javaHome = TargetRuntime.resolveJavaHome(target.java.buildJdk as int)
+        List<String> requested = targetTasks.get().isEmpty() ? assemblyTasks(target) : targetTasks.get()
         List<String> command = [
                 wrapper.absolutePath,
                 "-PnclskinsSourceGraph=${sourceGraphFingerprint(root)}".toString(),
                 "-PnclskinsBuildLogicWorkspace=${target.id}".toString(),
+                '--project-cache-dir',
+                new File(root, ".gradle/workspaces/${target.id}").absolutePath,
                 '-x',
                 'verifyTargetCatalog',
                 '-p',
                 targetDirectory.absolutePath,
                 '--no-daemon',
                 '--console=plain'
-        ] + targetTasks.get()
+        ] + requested
         ProcessBuilder builder = new ProcessBuilder(command).directory(root)
         builder.redirectErrorStream(true)
         TargetRuntime.configureEnvironment(builder, javaHome)
@@ -111,7 +114,12 @@ abstract class TargetBuildTask extends DefaultTask {
             if (!errors.isEmpty()) throw new IllegalStateException("${target.id} artifact verification failed:\n- ${errors.join('\n- ')}")
             if (collectArtifacts.get()) collect(catalog, target, version)
         }
-        "${target.id}: ${targetTasks.get().join(' ')} passed"
+        "${target.id}: ${requested.join(' ')} passed"
+    }
+
+    static List<String> assemblyTasks(Map target) {
+        if (target.buildProfile == 'forgegradle-legacy') return ['jarJar', 'sourcesJar']
+        target.artifact.remapJar ? ['remapJar', 'remapSourcesJar'] : ['jar', 'sourcesJar']
     }
 
     static String sourceGraphFingerprint(File root) {

@@ -79,8 +79,7 @@ abstract class MaterializeHistoricalReleaseSourcesTask extends DefaultTask {
             Map taggedCatalog = CatalogTools.loadCatalog(worktree)
             validateTaggedCatalog(worktree, taggedCatalog)
 
-            List<String> missingHistoricalProduction = CatalogTools.unplannedReleaseTargets(taggedCatalog, version)
-                    .collect { Map target -> AssembleReleaseTask.artifactName(target, version) }
+            List<String> missingHistoricalProduction = historicalProductionNames(taggedCatalog, version, tagCommit)
                     .findAll { String name -> !new File(existing, name).isFile() }
             if (!missingHistoricalProduction.isEmpty()) {
                 throw new IllegalStateException(
@@ -158,6 +157,30 @@ abstract class MaterializeHistoricalReleaseSourcesTask extends DefaultTask {
             throw new IllegalStateException(
                     "Historical target ${target.id} artifact verification failed:\n- " +
                     errors.join('\n- '))
+        }
+    }
+
+    static List<String> historicalProductionNames(Map catalog, String version, String commit) {
+
+        Map early = catalog.targets.find { it.id == 'fabric-26.4' && it.releaseStage == 'early' }
+        if (early == null) {
+            return CatalogTools.unplannedReleaseTargets(catalog, version).collect { AssembleReleaseTask.artifactName(it, version) }
+        }
+        Map commits = [(StandaloneBackfill.VERSION): StandaloneBackfill.COMMIT,
+                       '1.3.3': 'bc343d175485e4523c398de27ffd174c69e8d664',
+                       '1.4.0-beta.4': '8689f49076371d3fab418f1fc5f3f80fd4069dfa',
+                       '1.4.0-beta.5': '8c758108266069acdb6d9a644afa985c88adc226']
+        if (!commit || commits[version] != commit || early.releaseEligible != true || early.loader?.id != 'fabric' ||
+                early.minecraft != [version: '26.4', epoch: '26.4', compileVersion: '26.4-pre-3',
+                                    predicate: '>=26.4-pre.3', runtimeVersion: '26.4-pre.3', minimumRuntimeVersion: '26.4-pre.3'] ||
+                early.artifact?.file != 'nclskins-{modVersion}+26.4-fabric.jar' || early.containsKey('compatibility') ||
+                early.compileOnlyOptionalReferences != [fancymenu: 'fabric-26.3', waveycapes: 'fabric-26.3']) {
+            throw new IllegalArgumentException('Unexpected early release source identity')
+        }
+        Map siblings = catalog + [targets: catalog.targets.findAll { !it.is(early) }]
+        List selected = CatalogTools.unplannedReleaseTargets(siblings, version)
+        catalog.targets.findAll { it.is(early) || selected.contains(it) }.collect {
+            AssembleReleaseTask.artifactName(it, version)
         }
     }
 

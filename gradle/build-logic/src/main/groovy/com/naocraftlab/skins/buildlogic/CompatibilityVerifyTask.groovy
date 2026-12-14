@@ -19,11 +19,18 @@ abstract class CompatibilityVerifyTask extends DefaultTask {
     @Input
     abstract Property<String> getTargetId()
 
+    @Input
+    abstract Property<Boolean> getDevelopmentOnly()
+
+    CompatibilityVerifyTask() {
+        developmentOnly.convention(false)
+    }
+
     @TaskAction
     void verifyCompatibility() {
         File root = repositoryDirectory.get().asFile
         Map catalog = CatalogTools.loadJson(catalogFile.get().asFile.toPath())
         Map target = CatalogTools.selectTarget(catalog, targetId.get())
-        CompatibilityHarness.verify(root, catalog, target, CatalogTools.loadVersion(root))
+        CompatibilityHarness.verify(root, catalog, target, CatalogTools.loadVersion(root), developmentOnly.get())
     }
 }

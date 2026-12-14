@@ -128,7 +128,7 @@ final class NeoForgeRuntimeMetadata {
         if (metadata.contains(YACL_DEPENDENCY_HEADER)) {
             throw new GradleException('YACL already contains nested dependency metadata')
         }
-        Map<String, String> ranges = [minecraft: '[26.3]', neoforge: '[26.3.0.6-beta]']
+        Map<String, String> ranges = [minecraft: '[26.3]', neoforge: '[26.3.0.0-beta]']
         Set<String> adapted = [] as Set
         Matcher matcher = YACL_DEPENDENCY.matcher(metadata)
         StringBuilder result = new StringBuilder()

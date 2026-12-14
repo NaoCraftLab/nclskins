@@ -28,14 +28,42 @@ final class MetadataRenderer {
         ])
     }
 
-    static String effectiveRequiredServerPluginVersion(String modVersion, String requested) {
+    static String configuredRequiredServerPluginVersion(File repository, String requested) {
+        effectiveRequiredServerPluginVersion(
+                ServerPluginVersion.parts(ServerPluginVersion.load(repository)).base.toString(), requested)
+    }
+
+    static String effectiveRequiredServerPluginVersion(String functionalVersion, String requested) {
         requested = requested?.trim()
-        if (requested == null || requested.isBlank()) return modVersion
+        if (requested == null || requested.isBlank()) return functionalVersion
         if (!CatalogTools.VERSION_PATTERN.matcher(requested).matches()) {
             throw new IllegalArgumentException(
                     'NCLSKINS_SERVER_PLUGIN_BASELINE must be an exact no-v SemVer')
         }
         requested
+    }
+
+    static void verifyServerCompatibility(File production, Map catalog, String baseline, List<String> errors) {
+        String path = 'nclskins-server-compatibility.json'
+        byte[] expected = serverCompatibility(catalog, baseline).getBytes('UTF-8')
+        File sources = new File(production.parentFile, production.name.replaceFirst(/\.jar$/, '-sources.jar'))
+        [production, sources].each { File file ->
+            if (!file.isFile() || java.nio.file.Files.isSymbolicLink(file.toPath())) {
+                errors.add("${file.name}: missing or unsafe archive")
+                return
+            }
+            try {
+                new java.util.zip.ZipFile(file).withCloseable { zip ->
+                    def entries = zip.entries().findAll { it.name == path }
+                    if (entries.size() != 1 || entries.first().size != expected.length ||
+                            !zip.getInputStream(entries.first()).withCloseable { Arrays.equals(expected, it.readNBytes(expected.length + 1)) }) {
+                        errors.add("${file.name}: ${path} differs from configured server plugin baseline ${baseline}")
+                    }
+                }
+            } catch (IOException error) {
+                errors.add("${file.name}: cannot read ${path}")
+            }
+        }
     }
 
     static String fabric(Map catalog, Map target, String version) {
@@ -78,7 +106,7 @@ final class MetadataRenderer {
         (catalog.optionalDependencies as Map).each { Object dependencyId, Object ignored ->
             String predicate = CatalogTools.optionalDependencyPredicate(
                     catalog, target, dependencyId.toString())
-            if (predicate != null) result.suggests[dependencyId.toString()] = predicate
+            if (predicate != null) result.suggests[CatalogTools.fabricDependencyId(catalog, target, dependencyId.toString())] = predicate
         }
         result.custom = [modmenu: [
                 links         : modMenuLinks(mod),
@@ -213,9 +241,7 @@ final class MetadataRenderer {
         ])
         (catalog.optionalDependencies as Map).each { Object dependencyId, Object declaration ->
             String predicate = CatalogTools.optionalDependencyPredicate(
-                    catalog, target, dependencyId.toString())
-            if (version == CatalogTools.CPM_PATCH_RELEASE && CatalogTools.standaloneReferenceTarget(target) &&
-                    target.compileOnlyOptionalReferences.containsKey(dependencyId)) return
+                    catalog, target, dependencyId.toString(), version)
             if (predicate == null) return
             lines.addAll([
                     "[[dependencies.${id}]]",

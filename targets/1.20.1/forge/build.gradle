@@ -3,9 +3,9 @@ plugins {
     id 'eclipse'
     id 'idea'
     id 'maven-publish'
-    id 'net.minecraftforge.gradle' version '6.0.54'
-    id 'org.parchmentmc.librarian.forgegradle' version '1.2.0'
-    id 'org.spongepowered.mixin' version '0.7.38'
+    id 'net.minecraftforge.gradle'
+    id 'org.parchmentmc.librarian.forgegradle'
+    id 'org.spongepowered.mixin'
 }
 
 apply from: '../../../gradle/target-conventions.gradle'

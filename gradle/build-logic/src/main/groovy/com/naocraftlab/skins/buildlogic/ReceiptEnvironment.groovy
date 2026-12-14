@@ -22,8 +22,8 @@ class ReceiptEnvironment {
                     it in ['JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'GRADLE_OPTS'] }) {
             throw new IllegalStateException('Unsupported build settings for reusable Prism evidence: ' + [projectProperties: start.projectProperties.keySet(), systemProperties: start.systemPropertiesArgs.keySet(), initScripts: start.initScripts.size(), excludedTasks: start.excludedTaskNames, refresh: start.refreshDependencies, offline: start.offline, externalInit: externalInit])
         }
-        String baseline = MetadataRenderer.effectiveRequiredServerPluginVersion(
-                CatalogTools.loadVersion(project.rootDir), System.getenv('NCLSKINS_SERVER_PLUGIN_BASELINE'))
+        String baseline = MetadataRenderer.configuredRequiredServerPluginVersion(
+                project.rootDir, System.getenv('NCLSKINS_SERVER_PLUGIN_BASELINE'))
         Set<String> homes = [System.getProperty('java.home')] as Set
         catalog.targets.each { homes.add(TargetRuntime.resolveJavaHome(it.java.buildJdk as int)) }
         JavaToolchainService toolchains = project.subprojects.first().extensions.getByType(JavaToolchainService)

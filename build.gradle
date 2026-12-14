@@ -53,6 +53,12 @@ def targetRunLock = gradle.sharedServices.registerIfAbsent('nclskinsTargetRunLoc
     maxParallelUsages.set(1)
 }
 
+if (System.getenv('NCLSKINS_EVENT_ROOT') == rootDir.canonicalPath &&
+        System.getenv('NCLSKINS_EVENT_PROJECT') == rootDir.canonicalPath) {
+    project.ext.nclskinsEventPrefix = ''
+    apply from: new File(rootDir, 'gradle/verification-events.gradle')
+}
+
 tasks.register('clean', Delete) {
     group = 'build'
     description = 'Deletes root build outputs without touching target, run, or authored inputs.'
@@ -504,7 +510,7 @@ targetCatalog.targets.findAll { it.compatibility instanceof Map }.each { Map tar
             "buildCompatibilityRun${loader}${baseline}", TargetBuildTask) {
         group = 'build setup'
         description = "Builds ${target.id} once for its exact-version development runs."
-        configureTargetBuild(delegate, [target.id.toString()], ['build'], true, false)
+        configureTargetBuild(delegate, [target.id.toString()], [], true, false)
     }
     nclskinsCatalogTools.targetRuntimeSpecs(target).findAll { !it.baseline }.each { Map runtime ->
         IdeaRunConfigurations.RUN_KINDS.each { String runKind ->
@@ -529,13 +535,34 @@ targetCatalog.targets.findAll { it.compatibility instanceof Map }.each { Map tar
 
 tasks.register('buildTarget', TargetBuildTask) {
     group = 'build'
-    description = 'Clean-builds and collects one catalog target.'
+    description = 'Assembles and collects one catalog target.'
     doFirst {
         if (requestedTargetId == null || !targetIds.contains(requestedTargetId)) {
             throw new GradleException("Use -PtargetId=<catalog target>; available=${targetIds.sort()}")
         }
     }
-    configureTargetBuild(delegate, requestedTargetId == null ? [] : [requestedTargetId], ['clean', 'build'], true, true)
+    configureTargetBuild(delegate, requestedTargetId == null ? [] : [requestedTargetId], [], true, true)
+}
+
+tasks.register('testTarget', TargetBuildTask) {
+    group = 'verification'
+    description = 'Runs one target check graph with its catalog toolchain.'
+    doFirst {
+        if (requestedTargetId == null || !targetIds.contains(requestedTargetId)) {
+            throw new GradleException('Use -PtargetId=<catalog target>')
+        }
+    }
+    configureTargetBuild(delegate, requestedTargetId == null ? [] : [requestedTargetId], ['check'], false, false)
+}
+
+tasks.register('testAll', TargetBuildTask) {
+    group = 'verification'
+    description = 'Runs common and target checks against assembled artifacts without launching Minecraft.'
+    dependsOn subprojects.collect { it.tasks.named('check') }
+    dependsOn gradle.includedBuild('build-logic').task(':test')
+    configureTargetBuild(delegate, targetIds, ['check'], false, false)
+    verifyCompatibility.set(true)
+    mustRunAfter 'buildAllTargets', 'buildServerPlugin'
 }
 
 tasks.register('verifyNativeModels', TargetBuildTask) {
@@ -553,20 +580,20 @@ tasks.register('verifyCpmIntegrations', TargetBuildTask) {
 
 tasks.register('buildAllTargets', TargetBuildTask) {
     group = 'build'
-    description = 'Clean-builds and collects every catalog target.'
-    configureTargetBuild(delegate, targetIds, ['clean', 'build'], true, true)
+    description = 'Assembles and collects every catalog target.'
+    configureTargetBuild(delegate, targetIds, [], true, true)
 }
 
 tasks.register('buildAllTargetsIncremental', TargetBuildTask) {
     group = 'build'
     description = 'Incrementally builds and collects every catalog target without cleaning outputs.'
-    configureTargetBuild(delegate, targetIds, ['build'], true, true)
+    configureTargetBuild(delegate, targetIds, [], true, true)
 }
 
 tasks.register('buildAffectedTargets', AffectedTargetBuildTask) {
     group = 'build'
-    description = 'Clean-builds and collects targets affected by a Git range or worktree.'
-    configureTargetBuild(delegate, [], ['clean', 'build'], true, true)
+    description = 'Assembles and collects targets affected by a Git range or worktree.'
+    configureTargetBuild(delegate, [], [], true, true)
     if (requestedFromRef != null) fromRef.set(requestedFromRef)
     if (requestedToRef != null) toRef.set(requestedToRef)
 }
@@ -601,6 +628,19 @@ def buildCompatibilityTarget = tasks.register('buildCompatibilityTarget', Target
             false)
 }
 
+tasks.register('verifyBuiltRuntimeCompatibility', CompatibilityVerifyTask) {
+    group = 'verification'
+    description = 'Resolves stable runtimes without rebuilding the selected production JAR.'
+    doFirst {
+        if (requestedTargetId == null || !compatibilityTargetIds.contains(requestedTargetId)) {
+            throw new GradleException('Use -PtargetId=<compatibility target>')
+        }
+    }
+    repositoryDirectory.set(layout.projectDirectory)
+    delegate.catalogFile.set(layout.projectDirectory.file('gradle/targets.json'))
+    targetId.set(requestedTargetId ?: '')
+}
+
 tasks.register('verifyRuntimeCompatibility', CompatibilityVerifyTask) {
     group = 'verification'
     description = 'Resolves every declared patch runtime against one unchanged production JAR.'
@@ -608,6 +648,16 @@ tasks.register('verifyRuntimeCompatibility', CompatibilityVerifyTask) {
     repositoryDirectory.set(layout.projectDirectory)
     delegate.catalogFile.set(layout.projectDirectory.file('gradle/targets.json'))
     targetId.set(requestedTargetId ?: '')
+}
+
+tasks.register('verifyDevelopmentRuntimeCompatibility', CompatibilityVerifyTask) {
+    group = 'verification'
+    description = 'Resolves development-only runtimes against the stable family production JAR.'
+    dependsOn 'verifyRuntimeCompatibility'
+    repositoryDirectory.set(layout.projectDirectory)
+    delegate.catalogFile.set(layout.projectDirectory.file('gradle/targets.json'))
+    targetId.set(requestedTargetId ?: '')
+    developmentOnly.set(true)
 }
 
 ['Client', 'LicensedClient', 'Server'].each { String runKind ->

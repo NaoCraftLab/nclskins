@@ -194,12 +194,12 @@ abstract class PlanReleaseTask extends DefaultTask {
 
     static Map findGithubAsset(Map component, List<Map> assets) {
         String file = component.asset.file.toString()
-        String stem = file.endsWith('.jar') ? file.substring(0, file.length() - 4) : file
+        String legacy = component.versionNumber.toString()
+        String buildOne = component.id == 'server-plugin' && CatalogTools.VERSION_PATTERN.matcher(legacy).matches() ?
+                ServerPluginVersion.parse("pluginVersion=${legacy}\npluginBuild=1\n") : null
         List<Map> matches = assets.findAll { Map asset ->
             String name = asset.name?.toString()
-            name == file || (component.id == 'server-plugin' &&
-                    CatalogTools.VERSION_PATTERN.matcher(component.versionNumber.toString()).matches() &&
-                    name ==~ /${java.util.regex.Pattern.quote(stem)}\.[1-9][0-9]*\.jar/)
+            name == file || (buildOne != null && name == "nclskins-plugin-${buildOne}.jar")
         }
         if (matches.size() > 1) {
             throw new IllegalStateException("${component.id}: multiple GitHub asset aliases")
@@ -235,12 +235,10 @@ abstract class PlanReleaseTask extends DefaultTask {
         String asset = component.asset.file.toString()
         Map<String, List<Map>> matches = [
                 modrinth : (remote.modrinth as List<Map>).findAll {
-                    PublicationSupport.normalizedChannel('modrinth', it) == component.channel &&
-                            PublicationSupport.normalizedFileName('modrinth', it) == asset
+                    PublicationSupport.normalizedFileName('modrinth', it) == asset
                 },
                 curseforge: (remote.curseforge as List<Map>).findAll {
                     !PublicationSupport.curseForgeChild(it) &&
-                            PublicationSupport.normalizedChannel('curseforge', it) == component.channel &&
                             PublicationSupport.normalizedFileName('curseforge', it) == asset
                 }
         ]
@@ -249,6 +247,9 @@ abstract class PlanReleaseTask extends DefaultTask {
         }
         List<Map> coordinates = matches.collectMany { String platform, List<Map> entries ->
             entries.collect { Map entry ->
+                if (PublicationSupport.normalizedChannel(platform, entry) != component.channel) {
+                    throw new IllegalStateException('server-plugin: preserved marketplace channel differs')
+                }
                 [name: PublicationSupport.normalizedName(platform, entry),
                  version: PublicationSupport.normalizedVersion(platform, entry)]
             }
@@ -261,7 +262,7 @@ abstract class PlanReleaseTask extends DefaultTask {
         }
         String version = versions.first()
         String base = component.versionNumber.toString()
-        if (!(version == base || version ==~ /${java.util.regex.Pattern.quote(base)}\.[1-9][0-9]*/) ||
+        if (!PublicationSupport.matchesPluginCoordinate(base, version, asset, true) ||
                 names.first() != "${version}+universal") {
             throw new IllegalStateException('server-plugin: invalid preserved marketplace coordinate')
         }

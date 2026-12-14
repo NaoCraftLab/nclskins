@@ -8,21 +8,20 @@ class EarlyReleaseCatalogTest {
     private final File repository = new File('../..').canonicalFile
 
     @Test
-    void explicitEarlyTargetRetainsIsolatedReferencesAndJoinsEveryStableSiblingOnce() {
-        Map catalog = earlyCatalog()
+    void stableTargetRetainsIsolatedReferencesAndJoinsEverySiblingOnce() {
+        Map catalog = CatalogTools.loadCatalog(repository)
         Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')
-        List<Map> expectedRelease = catalog.targets.findAll { it.id != 'neoforge-26.4' }
+        List<Map> expectedRelease = catalog.targets.findAll { it.releaseEligible }
         List<Map> siblings = expectedRelease.findAll { it.id != target.id }
 
         assertEquals('3.9.11+26.4-fabric', CatalogTools.optionalDependencyVersion(
                 catalog, target, 'yet_another_config_lib_v3'))
-        target.loomVersion = '1.19.7'
         CatalogTools.validate(repository, catalog)
 
         assertEquals(expectedRelease*.id, CatalogTools.releaseTargets(catalog)*.id)
-        assertEquals(13, CatalogTools.releaseTargets(catalog)*.id.toSet().size())
+        assertEquals(expectedRelease.size(), CatalogTools.releaseTargets(catalog)*.id.toSet().size())
         assertEquals(siblings, CatalogTools.releaseTargets(catalog).findAll { it.id != target.id })
-        assertEquals('fabric-26.3', CatalogTools.optionalCompileTargetId(catalog, target, 'fancymenu'))
+        assertEquals('fabric-26.4', CatalogTools.optionalCompileTargetId(catalog, target, 'fancymenu'))
         assertEquals('fabric-26.3', CatalogTools.optionalCompileTargetId(catalog, target, 'waveycapes'))
         assertEquals([], catalog.optionalDependencies.fancymenu.runtimeArtifacts[target.id])
         assertTrue(catalog.optionalDependencies.fancymenu.runtimeUnavailableTargets.contains(target.id))
@@ -30,12 +29,12 @@ class EarlyReleaseCatalogTest {
 
     @Test
     void earlyScopeRejectsInvalidMarkersBoundsAndRuntimeDonors() {
-        ['missingStage', 'unknownStage', 'stableStage', 'snapshot', 'upperBound', 'exactLock',
-         'runtimeAlias', 'donor', 'runtimeDonor', 'waveyRuntimePin', 'ineligible', 'foreignLoom', 'invalidLoom'].each { mutation ->
-            Map catalog = earlyCatalog()
+        ['earlyStage', 'unknownStage', 'stableStage', 'snapshot', 'upperBound', 'exactLock',
+         'runtimeAlias', 'donor', 'runtimeDonor', 'waveyRuntimePin', 'runOverride', 'foreignLoom', 'invalidLoom'].each { mutation ->
+            Map catalog = CatalogTools.loadCatalog(repository)
             Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')
             switch (mutation) {
-                case 'missingStage': target.remove('releaseStage'); break
+                case 'earlyStage': target.releaseStage = 'early'; break
                 case 'unknownStage': target.releaseStage = 'earlly'; break
                 case 'stableStage': CatalogTools.selectTarget(catalog, 'fabric-26.3').releaseStage = 'early'; break
                 case 'snapshot': target.minecraft.compileVersion = '26.4-snapshot-10'; break
@@ -44,47 +43,34 @@ class EarlyReleaseCatalogTest {
                 case 'runtimeAlias': target.minecraft.runtimeVersion = '26.4'; break
                 case 'donor': target.compileOnlyOptionalReferences.waveycapes = 'fabric-26.2'; break
                 case 'runtimeDonor': catalog.optionalDependencies.fancymenu.runtimeArtifacts[target.id] =
-                        catalog.optionalDependencies.fancymenu.runtimeArtifacts['fabric-26.3']; break
+                        ['maven.modrinth:Wq5SjeWM:vfSqvnY7']; break
                 case 'waveyRuntimePin': catalog.optionalDependencies.waveycapes.artifacts[target.id] =
                         catalog.optionalDependencies.waveycapes.artifacts['fabric-26.3']; break
-                case 'ineligible': target.releaseEligible = false; break
+                case 'runOverride': target.development.runMinecraftVersion = '26.4'; break
                 case 'foreignLoom': CatalogTools.selectTarget(catalog, 'fabric-26.3').loomVersion = '1.19.7'; break
-                case 'invalidLoom': target.loomVersion = 'latest'; break
+                case 'invalidLoom': target.loomVersion = catalog.plugins.loom; break
             }
             assertThrows(IllegalArgumentException, { CatalogTools.validate(repository, catalog) }, mutation)
         }
     }
 
     @Test
-    void earlyPublicationAndNativeUpdatesUseTheirDistinctExplicitBaselineIds() {
+    void historicalBaselineCannotEnterNewPublicationOrUpdateProjection() {
         Map catalog = earlyCatalog()
         Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')
-        Map publication = AssembleReleaseTask.publicationTarget(catalog, target,
-                [version: '1.3.2', channel: 'release'], [:], [:])
-
-        assertEquals(['26.4-pre-3'], publication.gameVersions)
-        assertEquals('early', publication.releaseStage)
-        assertEquals('26.4-pre.3', publication.runtimeVersion)
-        assertTrue(PublicationSupport.validPublicationGameVersions(publication))
-        ['stage', 'runtime', 'final', 'sibling', 'extra'].each { mutation ->
-            Map changed = CatalogTools.materialize(publication) as Map
-            switch (mutation) {
-                case 'stage': changed.remove('releaseStage'); break
-                case 'runtime': changed.runtimeVersion = '26.4'; break
-                case 'final': changed.gameVersions = ['26.4']; break
-                case 'sibling': changed.id = 'fabric-26.3'; break
-                case 'extra': changed.gameVersions += '26.4'; break
+        assertThrows(IllegalArgumentException) { CatalogTools.validate(repository, catalog) }
+        ['1.3.2', '1.3.3', '1.4.0-beta.5', '1.4.0'].each { version ->
+            assertThrows(IllegalArgumentException) {
+                AssembleReleaseTask.publicationTarget(catalog, target, [version: version, channel: 'release'], [:], [:])
             }
-            assertFalse(PublicationSupport.validPublicationGameVersions(changed), mutation)
         }
-        assertEquals('26.4', publication.minecraftVersion)
+        assertThrows(IllegalArgumentException) { UpdateCatalogSite.nativeRuntimeVersions(target) }
         assertEquals('nclskins-1.3.2+26.4-fabric.jar', AssembleReleaseTask.artifactName(target, '1.3.2'))
-        assertEquals(['26.4-pre.3'], UpdateCatalogSite.nativeRuntimeVersions(target))
     }
 
     @Test
     void patchListsOnlyFinalFabricOnBothPlatforms() {
-        Map catalog = earlyCatalog()
+        Map catalog = CatalogTools.loadCatalog(repository)
         Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')
         Map item = AssembleReleaseTask.publicationTarget(catalog, target,
                 [version: '1.3.3', channel: 'release'], [:], [:])
@@ -97,13 +83,50 @@ class EarlyReleaseCatalogTest {
         assertFalse(PublicationSupport.validPublicationGameVersions(item + [gameVersions: ['26.4', '26.4-rc-2']]))
         assertFalse(PublicationSupport.validPublicationGameVersions(item + [releaseStage: 'early',
                 runtimeVersion: '26.4-pre.3', gameVersions: ['26.4-pre-3']]))
-        assertEquals('26.4-pre-3', CatalogTools.minecraftCompileVersion(target))
+        assertEquals('26.4', CatalogTools.minecraftCompileVersion(target))
+        assertEquals(['26.4'], UpdateCatalogSite.nativeRuntimeVersions(target))
+    }
+
+    @Test
+    void sourceRecoveryReadsOnlyOriginalEarlyIdentities() {
+        Map catalog = earlyCatalog()
+        Map commits = ['1.3.2': StandaloneBackfill.COMMIT,
+                       '1.3.3': 'bc343d175485e4523c398de27ffd174c69e8d664',
+                       '1.4.0-beta.4': '8689f49076371d3fab418f1fc5f3f80fd4069dfa',
+                       '1.4.0-beta.5': '8c758108266069acdb6d9a644afa985c88adc226']
+        commits.each { String version, String commit ->
+            Map original = CatalogTools.materialize(catalog) as Map
+            if (version in ['1.3.2', '1.4.0-beta.4']) original.targets.removeAll { it.id == 'neoforge-26.4' }
+            List names = MaterializeHistoricalReleaseSourcesTask.historicalProductionNames(original, version, commit)
+            assertEquals(original.targets.collect { it.artifact.file.replace('{modVersion}', version) }, names)
+            Map withFamily = CatalogTools.materialize(original) as Map
+            CatalogTools.selectTarget(withFamily, 'fabric-26.4').compatibility = [minecraftVersions: ['26.4']]
+            assertThrows(IllegalArgumentException) {
+                MaterializeHistoricalReleaseSourcesTask.historicalProductionNames(withFamily, version, commit)
+            }
+            assertThrows(IllegalArgumentException) {
+                MaterializeHistoricalReleaseSourcesTask.historicalProductionNames(original, version, 'a' * 40)
+            }
+            assertThrows(IllegalArgumentException) {
+                MaterializeHistoricalReleaseSourcesTask.historicalProductionNames(original, '1.4.0', commit)
+            }
+            CatalogTools.selectTarget(original, 'fabric-26.4').minecraft.compileVersion = '26.4-rc-2'
+            assertThrows(IllegalArgumentException) {
+                MaterializeHistoricalReleaseSourcesTask.historicalProductionNames(original, version, commit)
+            }
+        }
     }
 
     private Map earlyCatalog() {
         Map catalog = CatalogTools.loadCatalog(repository)
         Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')
         target.releaseStage = 'early'
+        target.remove('compatibility')
+        target.loader.version = '0.20.1'
+        target.loader.predicate = '>=0.20.1'
+        target.compileOnlyOptionalReferences.fancymenu = 'fabric-26.3'
+        catalog.optionalDependencies.fancymenu.versions.remove(target.id)
+        catalog.optionalDependencies.fancymenu.apiVersions.remove(target.id)
         target.releaseEligible = true
         target.minecraft.compileVersion = '26.4-pre-3'
         target.minecraft.runtimeVersion = '26.4-pre.3'

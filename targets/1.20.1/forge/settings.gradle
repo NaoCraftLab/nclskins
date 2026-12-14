@@ -7,4 +7,6 @@ pluginManagement {
     }
 }
 
+apply from: '../../../gradle/target-plugins.gradle'
+
 rootProject.name = 'nclskins-forge-1.20.1'

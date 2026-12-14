@@ -91,8 +91,8 @@
     "iconBlur": false
   },
   "plugins": {
-    "loom": "1.19.4",
-    "modDevGradle": "2.0.148",
+    "loom": "1.20.2",
+    "modDevGradle": "2.0.150",
     "forgeGradle": "6.0.54",
     "librarian": "1.2.0",
     "mixinGradle": "0.7.38",
@@ -118,11 +118,13 @@
   },
   "gradleFamilies": {
     "modern": {
-      "version": "9.9.1",
+      "version": "9.9.4",
+      "distributionSha256Sum": "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b",
       "wrapperPath": "."
     },
     "forgeLegacy": {
-      "version": "8.8",
+      "version": "8.14.9",
+      "distributionSha256Sum": "a74b0d619ee5e00f660528209c00d653b176ff2bdd98f449573c5817c74cb8ff",
       "wrapperPath": "gradle/wrappers/forge-legacy"
     }
   },
@@ -403,7 +405,7 @@
   },
   "gsonCompatibility": {
     "minimum": "2.10",
-    "maximum": "2.14.0"
+    "maximum": "2.15.0"
   },
   "optionalDependencies": {
     "cpm": {
@@ -411,19 +413,19 @@
       "projectId": "h1E7sQNL",
       "sourceCommit": "1e94ed23f7d1d9b253d285c98acc3427bd71bdd0",
       "versions": {
-        "fabric-1.20.1": "3XedKRav",
-        "forge-1.20.1": "BZZSHBbA",
-        "fabric-1.21.1": "7REwdnKp",
-        "neoforge-1.21.1": "YXfPij2E",
-        "fabric-1.21.11": "uHdKq7aj",
-        "neoforge-1.21.11": "oGp97F4J",
-        "fabric-26.1": "mCnoK01C",
-        "neoforge-26.1": "fFHN1j51",
-        "fabric-26.2": "klnLackF",
-        "neoforge-26.2": "boNjhV6Y",
+        "fabric-1.20.1": "322eTnkj",
+        "forge-1.20.1": "xz6IfCg1",
+        "fabric-1.21.1": "v1HxwQoU",
+        "neoforge-1.21.1": "WTq2BBDV",
+        "fabric-1.21.11": "d4bCnJai",
+        "neoforge-1.21.11": "j9mvqAN7",
+        "fabric-26.1": "Gg4CPNtW",
+        "neoforge-26.1": "Z4GGk5Fj",
+        "fabric-26.2": "kMgtYYoz",
+        "neoforge-26.2": "4qZrrhPb",
         "fabric-26.4": "ox900qeK",
         "neoforge-26.4": "XcwWaV93",
-        "fabric-26.3": "y57itTtd",
+        "fabric-26.3": "PlpYva18",
         "neoforge-26.3": "bl0g58z6"
       },
       "predicates": {
@@ -433,54 +435,54 @@
       },
       "artifacts": {
         "fabric-1.20.1": {
-          "versionId": "3XedKRav",
-          "file": "CustomPlayerModels-Fabric-1.20-0.6.27a.jar",
-          "sha512": "ba87ccd347f4a7163718481f8008a1cea47367465d50b721560e60f4e65a0ef335bfa2e7a5876d38fa8dffc9b24230e138f6740022e944bab1891a46f137ba54"
+          "versionId": "322eTnkj",
+          "file": "CustomPlayerModels-Fabric-1.20-0.6.26a.jar",
+          "sha512": "4f8b2415310915e186c578341aa4a6690f4e6a9ce4432a7894cacaee716b60831a5e746f41e517e33641419f10300525c7bd8d2c6fe4645f2b4c734942f1d3cc"
         },
         "forge-1.20.1": {
-          "versionId": "BZZSHBbA",
-          "file": "CustomPlayerModels-1.20-0.6.27a.jar",
-          "sha512": "ec0ae724e5cc58180f1203d0c155cecf5f362030bb445083d15abd4c1d09585e2000c68e7e074f78bd8416267e792f98322e551b09cd0e9bd0fbf94eb7cf9331"
+          "versionId": "xz6IfCg1",
+          "file": "CustomPlayerModels-1.20-0.6.26a.jar",
+          "sha512": "66431b5961acdd3909ed655a75b54d0bf31d7668b4d02c37e69da3ca7cc5be5c5c32515527ce5dd8d98871c790f5f66d9d9767d45ed546a1c8170d6440faa5e6"
         },
         "fabric-1.21.1": {
-          "versionId": "7REwdnKp",
-          "file": "CustomPlayerModels-Fabric-1.21-0.6.27a.jar",
-          "sha512": "6ed6cc86c94fbb22e6e7552219a5bbdb22bfe293fdc0b785baf0286e1e4febd92b96305f5257cdb9e5618cd571ab26f4b08a36b937d7ad6ed87ea3ed26b7b36b"
+          "versionId": "v1HxwQoU",
+          "file": "CustomPlayerModels-Fabric-1.21-0.6.26a.jar",
+          "sha512": "70af178aa4b9360d10288377802a9bb5d57ae60b67742bf23c52f9e995aba0947b2a85d9556dd94ed0dc3de073a776656abbea72b965b45dd0f7e6626900944f"
         },
         "neoforge-1.21.1": {
-          "versionId": "YXfPij2E",
-          "file": "CustomPlayerModels-1.21-0.6.27a.jar",
-          "sha512": "5af1150d16bfc3adfa942bf606a8e4d829cdcc15d3ec46eb98cdb03bd85db81ceac4b85274b4207a928497d78a4f53afeab1cf5b43ac73219d20147948fea38b"
+          "versionId": "WTq2BBDV",
+          "file": "CustomPlayerModels-1.21-0.6.26a.jar",
+          "sha512": "181e7d9cd2892ec791658383ae8b6a96f5afe89c4726c764342ff6623ebcad3a3880e329fab9a1e7642ccd08c8f6398ef64195783090c667bbc41137218474d1"
         },
         "fabric-1.21.11": {
-          "versionId": "uHdKq7aj",
-          "file": "CustomPlayerModels-Fabric-1.21.11-0.6.27a.jar",
-          "sha512": "94ae4187f0b700d8407d32374208ccc53ee0b5e06151a048eca2ed10e7dcb2b9536d6b5b8ae988121972c78d8030e8343f42dfa234d6387a4e49a48afa84bd0e"
+          "versionId": "d4bCnJai",
+          "file": "CustomPlayerModels-Fabric-1.21.11-0.6.26a.jar",
+          "sha512": "8e668a231d867dd0d01ebc1618190150e94fb8d95c8214f48b3af0eccd77e921981ca43681f0e95cb246d19ab470d1ff9cb121c9287ea988f18ab5d8b66295d9"
         },
         "neoforge-1.21.11": {
-          "versionId": "oGp97F4J",
-          "file": "CustomPlayerModels-1.21.11-0.6.27a.jar",
-          "sha512": "37c76428b0357390eab252e8b285d08d7a5b0589e06f74f4410516c39ec61f74a16b00875cd666ca7548d108a351e570cb4cea523397a6a8aa7cbe8ac93bc366"
+          "versionId": "j9mvqAN7",
+          "file": "CustomPlayerModels-1.21.11-0.6.26a.jar",
+          "sha512": "3d0f8ef45953b02ae2452a18d5699c9e3c60dc8e474512faca364c4cfacb28aba6f9d681f3befe33c2cb11d11c917611fe6a4a423d213b909653b40d5171f432"
         },
         "fabric-26.1": {
-          "versionId": "mCnoK01C",
-          "file": "CustomPlayerModels-Fabric-26.1-0.6.27b.jar",
-          "sha512": "de27c9a8c8ea25696843f3337b34b62e4dc5918b3afdf65bb5c35f9e2fed133488efd846221cb9a089205f41be4b8e1d38e2bb22e38277958b9207fb99b9d94b"
+          "versionId": "Gg4CPNtW",
+          "file": "CustomPlayerModels-Fabric-26.1-0.6.26a.jar",
+          "sha512": "038610192db816f33115f5fd4a54858ceeb84d889ae007c09abaaed3fa7861420e8b75ce2f3cbc026e76401d4a663baf0c264bb8b2bb7ad4a79222a586ef2c91"
         },
         "neoforge-26.1": {
-          "versionId": "fFHN1j51",
-          "file": "CustomPlayerModels-26.1-0.6.27b.jar",
-          "sha512": "6a8cc2f2ab0e17368e6bd3d49775aaed3cc520a03a7467963ad75a2dca9cda63358ebf67674a3301e33fb7031fbf14c01feab59f116bdd5ab069eec912cdf50d"
+          "versionId": "Z4GGk5Fj",
+          "file": "CustomPlayerModels-26.1-0.6.26a.jar",
+          "sha512": "39ea4899ead7f54edfc96491c6fcb2f0fe8bffafee60e397e3219465029673fb306af14465f14b487053244f0f16e0d2c3fa837a571ec7ec147768865568cd03"
         },
         "fabric-26.2": {
-          "versionId": "klnLackF",
-          "file": "CustomPlayerModels-Fabric-26.2-0.6.27c.jar",
-          "sha512": "c260f75cbc345dcf097bd9af7166ae8f9c825b99260af78f7ee8334e3c29adfe34eb44bdb5c0992c95eb498595d5299d81216fbc9febe12de328f5c2189cdad9"
+          "versionId": "kMgtYYoz",
+          "file": "CustomPlayerModels-Fabric-26.2-0.6.26b.jar",
+          "sha512": "98b2fc620c5829d3c76ac6350a91f5c942ba518a30204ccdd08d97eb77c4feec3db47a7bba98f52e9ed361f91d9e8596ed8d3c1ba1479eae1ed4a7e431bccfd9"
         },
         "neoforge-26.2": {
-          "versionId": "boNjhV6Y",
-          "file": "CustomPlayerModels-26.2-0.6.27c.jar",
-          "sha512": "e0ad7ef3896c3b3b05b2e24a96ac2f310bbe3a08f9fb849c0479b7567f16adf7d8b6cbddea3f088d17883cd8abe352a5e695ecc13ef991eff1a893f1bfe694d0"
+          "versionId": "4qZrrhPb",
+          "file": "CustomPlayerModels-26.2-0.6.26a.jar",
+          "sha512": "4e695be27e713926ba7f3ea914b5f660f5b7fd002560361b67d6723ff1260e90f0cd3adb136c8e3b8e226eb1d5a1618f16e738cd9d297a1be4f81d25ce394722"
         },
         "fabric-26.4": {
           "versionId": "ox900qeK",
@@ -493,9 +495,9 @@
           "sha512": "6b9f3213772c18cd77b7ed1b91afb06b45bb3b531ddbccc6f12b6407fdd56a1fba3c3d77f00886a662b1bf0f5f9b80ab011487cc8b67a940185bbefe19318954"
         },
         "fabric-26.3": {
-          "versionId": "y57itTtd",
-          "file": "CustomPlayerModels-Fabric-26.3-0.6.27e.jar",
-          "sha512": "ac388b872ee7818b3f0cdc2581257ff880624ce0168e5e1b53d27747bca559a6852062845b9e84fb63ab671c3296a9477df37ee754707dad00778a969742de87"
+          "versionId": "PlpYva18",
+          "file": "CustomPlayerModels-Fabric-26.3-0.6.27d.jar",
+          "sha512": "73b547b1334bcc682847b717d6e946d85529d0f15bbf5510ad9e4e2e9a43b5d502f48b8194fbe075f8338282014dd5ce5dbe7b6951886b9f1a077df8f2e10443"
         },
         "neoforge-26.3": {
           "versionId": "bl0g58z6",
@@ -621,80 +623,71 @@
     "fancymenu": {
       "side": "client",
       "versions": {
-        "fabric-1.20.1": "ywyEnvpm",
-        "forge-1.20.1": "2mNmkn9s",
-        "fabric-1.21.1": "iGLyAyEZ",
-        "neoforge-1.21.1": "P9dDosz2",
-        "fabric-1.21.11": "Xvytpywc",
-        "neoforge-1.21.11": "KtmQLRWE",
-        "fabric-26.1": "ezkGhzrK",
-        "neoforge-26.1": "gkIEo6K2",
-        "fabric-26.2": "2BXE3l12",
-        "neoforge-26.2": "cpNN9NGM",
-        "fabric-26.3": "CBLbyHzH",
-        "neoforge-26.3": "WZJI2jni"
+        "fabric-1.20.1": "mMuzW4FM",
+        "forge-1.20.1": "OrPdyxDv",
+        "fabric-1.21.1": "AJKyDNwt",
+        "neoforge-1.21.1": "ERSQlY78",
+        "fabric-1.21.11": "1U76Jlm5",
+        "neoforge-1.21.11": "jgorMuL6",
+        "fabric-26.1": "e3J6JY22",
+        "neoforge-26.1": "vipsgk61",
+        "fabric-26.2": "TiJqlVLt",
+        "neoforge-26.2": "nmldP6IR",
+        "fabric-26.3": "vfSqvnY7",
+        "neoforge-26.3": "WZJI2jni",
+        "fabric-26.4": "cLOj8Pui",
+        "neoforge-26.4": "j0Hjzfa2"
+      },
+      "apiVersions": {
+        "fabric-1.20.1": "3.9.0",
+        "forge-1.20.1": "3.9.0",
+        "fabric-1.21.1": "3.9.0",
+        "neoforge-1.21.1": "3.9.0",
+        "fabric-1.21.11": "3.9.0",
+        "neoforge-1.21.11": "3.9.0",
+        "fabric-26.1": "3.9.0",
+        "neoforge-26.1": "3.9.0",
+        "fabric-26.2": "3.9.4",
+        "neoforge-26.2": "3.9.4",
+        "fabric-26.3": "3.9.13",
+        "neoforge-26.3": "3.9.14",
+        "fabric-26.4": "3.11.3",
+        "neoforge-26.4": "3.11.3"
       },
       "runtimeArtifacts": {
         "neoforge-26.4": [],
-        "fabric-1.20.1": [
-          "maven.modrinth:Wq5SjeWM:ywyEnvpm",
-          "maven.modrinth:J81TRJWm:RlBGFlWp",
-          "maven.modrinth:CVT4pFB2:2o0oW8Yv"
-        ],
+        "fabric-1.20.1": [],
         "forge-1.20.1": [
-          "maven.modrinth:Wq5SjeWM:2mNmkn9s",
-          "maven.modrinth:J81TRJWm:skYziQQL",
-          "maven.modrinth:CVT4pFB2:lJlW5r8R"
+          "maven.modrinth:Wq5SjeWM:OrPdyxDv",
+          "maven.modrinth:J81TRJWm:9o3SSmd1",
+          "maven.modrinth:CVT4pFB2:KfQ7H4WH"
         ],
-        "fabric-1.21.1": [
-          "maven.modrinth:Wq5SjeWM:iGLyAyEZ",
-          "maven.modrinth:CVT4pFB2:OqxSeb4n",
-          "maven.modrinth:J81TRJWm:Qvrc7DuG"
-        ],
-        "neoforge-1.21.1": [
-          "maven.modrinth:Wq5SjeWM:P9dDosz2",
-          "maven.modrinth:CVT4pFB2:efcdRVZP",
-          "maven.modrinth:J81TRJWm:stJDU839"
-        ],
-        "fabric-1.21.11": [
-          "maven.modrinth:Wq5SjeWM:Xvytpywc",
-          "maven.modrinth:CVT4pFB2:Xo1GAiPu",
-          "maven.modrinth:J81TRJWm:6ypTGwlP"
-        ],
-        "neoforge-1.21.11": [
-          "maven.modrinth:Wq5SjeWM:KtmQLRWE",
-          "maven.modrinth:CVT4pFB2:9Jdm9sDl",
-          "maven.modrinth:J81TRJWm:BwyWmTTW"
-        ],
+        "fabric-1.21.1": [],
+        "neoforge-1.21.1": [],
+        "fabric-1.21.11": [],
+        "neoforge-1.21.11": [],
         "fabric-26.1": [],
         "neoforge-26.1": [],
-        "fabric-26.2": [
-          "maven.modrinth:Wq5SjeWM:2BXE3l12",
-          "maven.modrinth:CVT4pFB2:ItVQn1cW",
-          "maven.modrinth:J81TRJWm:Ra1AWDOa"
-        ],
-        "neoforge-26.2": [
-          "maven.modrinth:Wq5SjeWM:cpNN9NGM",
-          "maven.modrinth:CVT4pFB2:LMoAqWbb",
-          "maven.modrinth:J81TRJWm:fCKk8Tai"
-        ],
+        "fabric-26.2": [],
+        "neoforge-26.2": [],
         "fabric-26.4": [],
-        "fabric-26.3": [
-          "maven.modrinth:Wq5SjeWM:CBLbyHzH",
-          "maven.modrinth:CVT4pFB2:gjl2Yw81",
-          "maven.modrinth:J81TRJWm:pQLA2B54"
-        ],
-        "neoforge-26.3": [
-          "maven.modrinth:Wq5SjeWM:WZJI2jni",
-          "maven.modrinth:CVT4pFB2:2saEF7mZ",
-          "maven.modrinth:J81TRJWm:LHlMMPu1"
-        ]
+        "fabric-26.3": [],
+        "neoforge-26.3": []
       },
       "runtimeUnavailableTargets": [
         "neoforge-26.4",
         "fabric-26.4",
         "fabric-26.1",
-        "neoforge-26.1"
+        "neoforge-26.1",
+        "fabric-1.20.1",
+        "fabric-1.21.1",
+        "neoforge-1.21.1",
+        "fabric-1.21.11",
+        "neoforge-1.21.11",
+        "fabric-26.2",
+        "neoforge-26.2",
+        "fabric-26.3",
+        "neoforge-26.3"
       ],
       "predicates": {
         "fabric": "*",
@@ -757,19 +750,20 @@
         "neoforge-26.3"
       ],
       "versions": {
-        "fabric-1.20.1": "3.6.6+1.20.1-fabric",
-        "forge-1.20.1": "3.6.6+1.20.1-forge",
-        "fabric-1.21.1": "3.8.2+1.21.1-fabric",
-        "neoforge-1.21.1": "3.8.2+1.21.1-neoforge",
-        "fabric-1.21.11": "3.8.2+1.21.11-fabric",
-        "neoforge-1.21.11": "3.8.2+1.21.11-neoforge",
-        "fabric-26.1": "3.9.6+26.1-fabric",
-        "neoforge-26.1": "3.9.6+26.1-neoforge",
-        "fabric-26.2": "3.9.6+26.2-fabric",
-        "neoforge-26.2": "3.9.6+26.2-neoforge",
+        "fabric-1.20.1": "3.4.0+1.20.1-fabric",
+        "forge-1.20.1": "3.4.0+1.20.1-forge",
+        "fabric-1.21.1": "3.5.0+1.21-fabric",
+        "neoforge-1.21.1": "3.6.1+1.21-neoforge",
+        "fabric-1.21.11": "3.8.1+1.21.11-fabric",
+        "neoforge-1.21.11": "3.8.1+1.21.11-neoforge",
+        "fabric-26.1": "3.9.5+26.1-fabric",
+        "neoforge-26.1": "3.9.5+26.1-neoforge",
+        "fabric-26.2": "3.9.5+26.2-fabric",
+        "neoforge-26.2": "3.9.5+26.2-neoforge",
         "fabric-26.4": "3.9.11+26.4-fabric",
         "fabric-26.3": "3.9.6+26.3-fabric",
-        "neoforge-26.3": "3.9.7+26.3-neoforge"
+        "neoforge-26.3": "3.9.7+26.3-neoforge",
+        "neoforge-26.4": "3.9.12+26.4-neoforge"
       }
     }
   },
@@ -2083,11 +2077,13 @@
       },
       "loader": {
         "id": "fabric",
-        "version": "0.20.1",
-        "predicate": ">=0.20.1",
-        "apiVersion": "0.92.11+1.20.1",
-        "apiPredicate": ">=0.92.11+1.20.1",
-        "modMenuVersion": "7.2.2"
+        "version": "0.16.0",
+        "predicate": ">=0.16.0",
+        "apiVersion": "0.83.0+1.20.1",
+        "apiPredicate": ">=0.83.0+1.20.1",
+        "modMenuVersion": "7.0.1",
+        "gsonVersion": "2.10",
+        "mixinExtrasVersion": "0.4.0"
       },
       "java": {
         "release": 17,
@@ -2153,11 +2149,13 @@
       },
       "loader": {
         "id": "forge",
-        "version": "47.4.10",
-        "predicate": "[47.4.10,)",
+        "version": "47.2.29",
+        "predicate": "[47.2.29,)",
         "apiVersion": null,
         "apiPredicate": null,
-        "modMenuVersion": null
+        "modMenuVersion": null,
+        "gsonVersion": "2.10",
+        "mixinExtrasVersion": "0.5.3"
       },
       "java": {
         "release": 17,
@@ -2225,11 +2223,13 @@
       },
       "loader": {
         "id": "fabric",
-        "version": "0.20.1",
-        "predicate": ">=0.20.1",
-        "apiVersion": "0.116.15+1.21.1",
-        "apiPredicate": ">=0.116.15+1.21.1",
-        "modMenuVersion": "11.0.4"
+        "version": "0.16.0",
+        "predicate": ">=0.16.0",
+        "apiVersion": "0.102.0+1.21.1",
+        "apiPredicate": ">=0.102.0+1.21.1",
+        "modMenuVersion": "11.0.1",
+        "gsonVersion": "2.10.1",
+        "mixinExtrasVersion": "0.4.0"
       },
       "java": {
         "release": 21,
@@ -2295,11 +2295,13 @@
       },
       "loader": {
         "id": "neoforge",
-        "version": "21.1.248",
-        "predicate": "[21.1.248,)",
+        "version": "21.1.22",
+        "predicate": "[21.1.22,)",
         "apiVersion": null,
         "apiPredicate": null,
-        "modMenuVersion": null
+        "modMenuVersion": null,
+        "gsonVersion": "2.10.1",
+        "mixinExtrasVersion": "0.4.1"
       },
       "java": {
         "release": 21,
@@ -2367,11 +2369,13 @@
       },
       "loader": {
         "id": "fabric",
-        "version": "0.20.1",
-        "predicate": ">=0.20.1",
-        "apiVersion": "0.141.6+1.21.11",
-        "apiPredicate": ">=0.141.6+1.21.11",
-        "modMenuVersion": "17.0.0"
+        "version": "0.17.3",
+        "predicate": ">=0.17.3",
+        "apiVersion": "0.139.5+1.21.11",
+        "apiPredicate": ">=0.139.5+1.21.11",
+        "modMenuVersion": "17.0.0-alpha.1",
+        "gsonVersion": "2.13.2",
+        "mixinExtrasVersion": "0.5.0"
       },
       "java": {
         "release": 21,
@@ -2437,11 +2441,13 @@
       },
       "loader": {
         "id": "neoforge",
-        "version": "21.11.45",
-        "predicate": "[21.11.45,)",
+        "version": "21.11.0-beta",
+        "predicate": "[21.11.0-beta,)",
         "apiVersion": null,
         "apiPredicate": null,
-        "modMenuVersion": null
+        "modMenuVersion": null,
+        "gsonVersion": "2.13.2",
+        "mixinExtrasVersion": "0.5.0"
       },
       "java": {
         "release": 21,
@@ -2509,11 +2515,13 @@
       },
       "loader": {
         "id": "fabric",
-        "version": "0.20.1",
-        "predicate": ">=0.20.1",
-        "apiVersion": "0.145.1+26.1",
-        "apiPredicate": ">=0.145.1+26.1",
-        "modMenuVersion": "18.0.0"
+        "version": "0.18.4",
+        "predicate": ">=0.18.4",
+        "apiVersion": "0.144.0+26.1",
+        "apiPredicate": ">=0.144.0+26.1",
+        "modMenuVersion": "18.0.0-alpha.7",
+        "gsonVersion": "2.13.2",
+        "mixinExtrasVersion": "0.5.0"
       },
       "java": {
         "release": 25,
@@ -2583,9 +2591,9 @@
           "26.1.2"
         ],
         "loaderVersions": {
-          "26.1": "0.20.1",
-          "26.1.1": "0.20.1",
-          "26.1.2": "0.20.1"
+          "26.1": "0.18.4",
+          "26.1.1": "0.18.4",
+          "26.1.2": "0.18.4"
         },
         "serverPorts": {
           "26.1": 25569,
@@ -2609,11 +2617,13 @@
       },
       "loader": {
         "id": "neoforge",
-        "version": "26.1.0.19-beta",
-        "predicate": "[26.1.0.19-beta,)",
+        "version": "26.1.0.1-beta",
+        "predicate": "[26.1.0.1-beta,)",
         "apiVersion": null,
         "apiPredicate": null,
-        "modMenuVersion": null
+        "modMenuVersion": null,
+        "gsonVersion": "2.13.2",
+        "mixinExtrasVersion": "0.5.3"
       },
       "java": {
         "release": 25,
@@ -2685,9 +2695,9 @@
           "26.1.2"
         ],
         "loaderVersions": {
-          "26.1": "26.1.0.19-beta",
-          "26.1.1": "26.1.1.15-beta",
-          "26.1.2": "26.1.2.94"
+          "26.1": "26.1.0.1-beta",
+          "26.1.1": "26.1.1.0-beta",
+          "26.1.2": "26.1.2.0-beta"
         },
         "serverPorts": {
           "26.1": 25570,
@@ -2711,11 +2721,13 @@
       },
       "loader": {
         "id": "fabric",
-        "version": "0.20.1",
-        "predicate": ">=0.20.1",
-        "apiVersion": "0.156.0+26.2",
-        "apiPredicate": ">=0.156.0+26.2",
-        "modMenuVersion": "20.0.1"
+        "version": "0.18.4",
+        "predicate": ">=0.18.4",
+        "apiVersion": "0.152.1+26.2",
+        "apiPredicate": ">=0.152.1+26.2",
+        "modMenuVersion": "20.0.0-beta.1",
+        "gsonVersion": "2.14.0",
+        "mixinExtrasVersion": "0.5.0"
       },
       "java": {
         "release": 25,
@@ -2781,11 +2793,13 @@
       },
       "loader": {
         "id": "neoforge",
-        "version": "26.2.0.57",
-        "predicate": "[26.2.0.57,)",
+        "version": "26.2.0.0-beta",
+        "predicate": "[26.2.0.0-beta,)",
         "apiVersion": null,
         "apiPredicate": null,
-        "modMenuVersion": null
+        "modMenuVersion": null,
+        "gsonVersion": "2.14.0",
+        "mixinExtrasVersion": "0.5.4"
       },
       "java": {
         "release": 25,
@@ -2853,11 +2867,13 @@
       },
       "loader": {
         "id": "fabric",
-        "version": "0.20.1",
-        "predicate": ">=0.20.1",
-        "apiVersion": "0.161.0+26.3",
-        "apiPredicate": ">=0.161.0+26.3",
-        "modMenuVersion": "21.0.0-beta.1"
+        "version": "0.19.3",
+        "predicate": ">=0.19.3",
+        "apiVersion": "0.160.5+26.3",
+        "apiPredicate": ">=0.160.5+26.3",
+        "modMenuVersion": "21.0.0-beta.1",
+        "gsonVersion": "2.14.0",
+        "mixinExtrasVersion": "0.5.4"
       },
       "java": {
         "release": 25,
@@ -2911,8 +2927,6 @@
     {
       "id": "fabric-26.4",
       "releaseEligible": true,
-      "releaseStage": "early",
-      "loomVersion": "1.19.7",
       "epochProfile": "identifier-extraction-context-authlib12",
       "loaderProfile": "fabric-loader",
       "integrationProfile": "fabric-extraction",
@@ -2920,19 +2934,18 @@
       "path": "targets/26.4/fabric",
       "minecraft": {
         "version": "26.4",
-        "predicate": ">=26.4-pre.3",
-        "epoch": "26.4",
-        "compileVersion": "26.4-pre-3",
-        "runtimeVersion": "26.4-pre.3",
-        "minimumRuntimeVersion": "26.4-pre.3"
+        "predicate": ">=26.4",
+        "epoch": "26.4"
       },
       "loader": {
         "id": "fabric",
-        "version": "0.20.1",
-        "predicate": ">=0.20.1",
+        "version": "0.20.0",
+        "predicate": ">=0.20.0",
         "apiVersion": "0.168.1+26.4",
         "apiPredicate": ">=0.168.1+26.4",
-        "modMenuVersion": "22.0.0-alpha.8"
+        "modMenuVersion": "22.0.0-alpha.8",
+        "gsonVersion": "2.15.0",
+        "mixinExtrasVersion": "0.5.5"
       },
       "java": {
         "release": 25,
@@ -2940,8 +2953,22 @@
         "buildJdk": 25
       },
       "development": {
-        "serverPort": 25581,
-        "runMinecraftVersion": "26.4"
+        "serverPort": 25581
+      },
+      "compatibility": {
+        "minecraftVersions": ["26.4"],
+        "loaderVersions": {"26.4": "0.20.0"},
+        "serverPorts": {"26.4": 25581},
+        "developmentRuntimes": [
+          {
+            "minecraftVersion": "26.4.1-rc-1",
+            "runtimeVersion": "26.4.1-rc.1",
+            "loaderVersion": "0.20.0",
+            "apiVersion": "0.169.3+26.4.1",
+            "serverPort": 25583,
+            "standalone": true
+          }
+        ]
       },
       "gradleFamily": "modern",
       "sourceLayout": "single",
@@ -2999,7 +3026,7 @@
         "automaticModuleName": "com.naocraftlab.skins.fabric.identifier.extraction.context"
       },
       "compileOnlyOptionalReferences": {
-        "fancymenu": "fabric-26.3",
+        "fancymenu": {"exact": "cLOj8Pui"},
         "waveycapes": "fabric-26.3"
       }
     },
@@ -3018,11 +3045,13 @@
       },
       "loader": {
         "id": "neoforge",
-        "version": "26.3.0.6-beta",
-        "predicate": "[26.3.0.6-beta,)",
+        "version": "26.3.0.0-beta",
+        "predicate": "[26.3.0.0-beta,)",
         "apiVersion": null,
         "apiPredicate": null,
-        "modMenuVersion": null
+        "modMenuVersion": null,
+        "gsonVersion": "2.14.0",
+        "mixinExtrasVersion": "0.5.4"
       },
       "java": {
         "release": 25,
@@ -3094,7 +3123,9 @@
         "predicate": "[26.4.0.0-beta,)",
         "apiVersion": null,
         "apiPredicate": null,
-        "modMenuVersion": null
+        "modMenuVersion": null,
+        "gsonVersion": "2.15.0",
+        "mixinExtrasVersion": "0.5.5"
       },
       "java": {
         "release": 25,
@@ -3162,9 +3193,9 @@
         "automaticModuleName": "com.naocraftlab.skins.neoforge.identifier.extraction.context"
       },
       "compileOnlyOptionalReferences": {
-        "fancymenu": "neoforge-26.3",
+        "fancymenu": {"exact": "j0Hjzfa2"},
         "waveycapes": "neoforge-26.3",
-        "yet_another_config_lib_v3": "neoforge-26.3"
+        "yet_another_config_lib_v3": {"exact": "3.9.12+26.4-neoforge"}
       }
     }
   ]

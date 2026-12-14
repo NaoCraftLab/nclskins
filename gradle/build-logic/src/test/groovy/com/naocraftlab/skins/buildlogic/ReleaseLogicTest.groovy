@@ -121,12 +121,20 @@ final class ReleaseLogicTest {
         assertTrue(workflow.contains('retention-days: 90'))
         assertTrue(workflow.contains('resume_run:'))
         assertFalse(workflow.contains('fullCheck'))
-        assertTrue(workflow.contains('NCLSKINS_JAVA25: ${{ steps.checks-java.outputs.path }}'))
-        String checks = workflow.substring(workflow.indexOf('  checks:'), workflow.indexOf('  components:'))
-        assertTrue(checks.contains('NCLSKINS_SERVER_PLUGIN_BASELINE: ${{ needs.plan.outputs.baseline }}'))
+        assertFalse(workflow.contains('  checks:'))
+        assertTrue(workflow.contains('needs: [plan, components]'))
+        assertFalse(workflow.contains('needs.checks.'))
+        assertFalse(workflow.contains('checkRelease'))
         String components = workflow.substring(workflow.indexOf('  components:'), workflow.indexOf('  bundle:'))
         assertTrue(components.contains('NCLSKINS_SERVER_PLUGIN_BASELINE: ${{ needs.plan.outputs.baseline }}'))
+        String bundle = workflow.substring(workflow.indexOf('  bundle:'), workflow.indexOf('  publish:'))
+        assertTrue(bundle.contains("needs.plan.outputs.build == 'false' && needs.components.result == 'skipped'"))
+        assertTrue(bundle.contains("needs.plan.outputs.build == 'true' && needs.components.result == 'success'"))
+        assertTrue(bundle.contains("needs.plan.outputs.resumed != 'true'"))
+        assertTrue(workflow.contains('[[ "$EVENT_NAME" == workflow_dispatch ]]'))
+        assertTrue(workflow.contains("'.releasePlanDigest' release-bundle/release-manifest.json"))
         assertFalse(workflow.contains('historical_ref'))
+        assertTrue(workflow.indexOf('Final preflight without writes') > 0)
         assertTrue(workflow.indexOf('Final preflight without writes') <
                 workflow.indexOf('Publish missing marketplace files'))
         assertTrue(workflow.indexOf('Publish missing marketplace files') <
@@ -152,17 +160,18 @@ final class ReleaseLogicTest {
 
         int validation = workflow.indexOf('run: ./gradlew validateRelease')
         int alignment = workflow.indexOf('name: Align provisional server plugin baseline')
-        int shared = workflow.indexOf('run: ./gradlew checkRelease')
-        int allTargets = workflow.indexOf('run: ./gradlew fullCheck')
-        assertTrue(validation > 0 && validation < alignment && alignment < shared && shared < allTargets)
-        String alignmentStep = workflow.substring(alignment, workflow.indexOf('name: Run shared release checks'))
+        assertTrue(validation > 0 && validation < alignment)
+        String alignmentStep = workflow.substring(alignment)
         assertTrue(alignmentStep.contains('VERSION: ${{ inputs.version }}'))
         assertTrue(alignmentStep.contains('GITHUB_ENV'))
         assertTrue(alignmentStep.contains('GITHUB_STEP_SUMMARY'))
         assertFalse(workflow.contains('planRelease'))
         assertTrue(workflow.contains('fetch-depth: 0'))
         assertTrue(workflow.contains('-PreleaseTag="$VERSION"'))
-        assertTrue(workflow.contains('checkRelease --no-daemon --console=plain --no-build-cache --rerun-tasks'))
+        assertEquals(1, workflow.readLines().count { it.contains('./gradlew ') })
+        assertFalse(workflow.contains('checkRelease'))
+        assertFalse(workflow.contains('fullCheck'))
+        assertFalse(workflow.contains('actions/upload-artifact@'))
         assertTrue(workflow.contains('NCLSKINS_JAVA17: ${{ steps.java17.outputs.path }}'))
         assertTrue(workflow.contains('NCLSKINS_JAVA21: ${{ steps.java21.outputs.path }}'))
         assertTrue(workflow.contains('NCLSKINS_JAVA25: ${{ steps.java25.outputs.path }}'))
@@ -172,23 +181,23 @@ final class ReleaseLogicTest {
     }
 
     @Test
-    void releaseSharedChecksInstallAndExportEveryCatalogBuildJdk() {
+    void componentAssemblyInstallsAndExportsEveryCatalogBuildJdk() {
         String workflow = new File(repository, '.github/workflows/release.yml').text
-        String checks = workflow.substring(workflow.indexOf('  checks:'), workflow.indexOf('  components:'))
-        Map<Integer, String> setupIds = [17: 'checks-java17', 21: 'checks-java21', 25: 'checks-java']
+        String components = workflow.substring(workflow.indexOf('  components:'), workflow.indexOf('  bundle:'))
+        Map<Integer, String> setupIds = [17: 'java17', 21: 'java21', 25: 'java25']
         Set<Integer> required = ([17] + CatalogTools.loadCatalog(repository).targets.collect {
             it.java.buildJdk as int
         }).toSet()
         assertEquals(required, setupIds.keySet())
         setupIds.each { Integer version, String id ->
-            String marker = '- id: ' + id + '\n'
-            int start = checks.indexOf(marker)
+            String marker = '        id: ' + id + '\n'
+            int start = components.indexOf(marker)
             assertTrue(start > 0, "JDK ${version} setup")
-            int end = checks.indexOf('\n      - ', start)
-            String step = checks.substring(start, end < 0 ? checks.length() : end)
+            int end = components.indexOf('\n      - ', start)
+            String step = components.substring(start, end < 0 ? components.length() : end)
             assertTrue(step.contains("java-version: '${version}'"), "JDK ${version} version")
-            assertTrue(checks.contains('NCLSKINS_JAVA' + version + ': ${{ steps.' + id + '.outputs.path }}'),
-                    "JDK ${version} shared-check environment")
+            assertTrue(components.contains('NCLSKINS_JAVA' + version + ': ${{ steps.' + id + '.outputs.path }}'),
+                    "JDK ${version} component environment")
         }
     }
 
@@ -216,23 +225,6 @@ final class ReleaseLogicTest {
         assertTrue(logging.showStackTraces)
         assertTrue(logging.stackTraceFilters.isEmpty())
         assertFalse(logging.showStandardStreams)
-    }
-
-    @Test
-    void releaseCandidateFailuresPreserveBuildLogicTestReports() {
-        String workflow = new File(repository, '.github/workflows/release-candidate.yml').text
-        int start = workflow.indexOf('      - name: Upload failed build-logic test reports')
-        assertTrue(start > workflow.indexOf('run: ./gradlew fullCheck'))
-        String upload = workflow.substring(start)
-        assertTrue(upload.contains('if: failure()'))
-        assertTrue(upload.contains('uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'))
-        assertTrue(upload.contains('name: rc-test-reports-${{ github.sha }}-${{ github.run_attempt }}'))
-        assertTrue(upload.contains('gradle/build-logic/build/test-results/test/*.xml'))
-        assertTrue(upload.contains('gradle/build-logic/build/reports/tests/test/'))
-        assertTrue(upload.contains('retention-days: 7'))
-        assertTrue(upload.contains('if-no-files-found: ignore'))
-        assertFalse(upload.contains('secrets.'))
-        assertFalse(upload.contains('**/*'))
     }
 
     @Test

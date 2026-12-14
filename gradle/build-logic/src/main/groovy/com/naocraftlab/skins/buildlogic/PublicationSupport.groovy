@@ -7,26 +7,28 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 
 final class PublicationSupport {
-    static void requireCpmPatchScope(Object version, List<Map> targets) {
-        if (version == StandaloneBackfill.VERSION) return
-        List<Map> matches = targets.findAll { it.id == StandaloneBackfill.TARGET }
-        if (version != CatalogTools.CPM_PATCH_RELEASE) {
-            if (matches) throw new IllegalStateException('Unapproved NeoForge 26.4 release')
-            return
+    static void requirePublicationScope(String version, String channel, Map platforms,
+                                        List<Map> targets, Map plugin, boolean pluginOnly) {
+        Map catalog = PublicationSupport.getResourceAsStream('/release/targets.json').withCloseable { stream ->
+            CatalogTools.materialize(new JsonSlurper().parse(stream)) as Map
         }
-        List<Map> fabric = targets.findAll { it.id == 'fabric-26.4' }
-        if (fabric.size() != 1 || fabric.first().versionNumber != version || !validPublicationGameVersions(fabric.first())) {
-            throw new IllegalStateException('Invalid Fabric 26.4 CPM publication')
+        List<Map> expected = pluginOnly ? [] : CatalogTools.releaseTargets(catalog, version)
+        if (targets*.id != expected*.id || platforms != catalog.mod.platforms ||
+                (pluginOnly && !plugin) || (plugin && (plugin.gameVersions != AssembleReleaseTask.serverPluginGameVersions(catalog) ||
+                plugin.minecraftVersion != plugin.gameVersions.first() || plugin.platforms != catalog.serverPlugin.platforms))) {
+            throw new IllegalStateException('Incorrect release selection or platform scope')
         }
-        Map target = matches.size() == 1 ? matches.first() : null
-        if (target?.versionNumber != version || target.loader != 'neoforge' || target.gameVersions != ['26.4'] ||
-                target.releaseNotes != null || target.platforms != null ||
-                target.dependencies?.modrinth?.toSorted { it.projectId } != [
-                        [projectId: 'bTTf2DEw', type: 'optional'], [projectId: 'h1E7sQNL', type: 'optional']] ||
-                target.dependencies?.curseforge?.toSorted { it.projectId } != [
-                        [projectId: 439870, slug: 'custom-player-models', type: 'optional'],
-                        [projectId: 560832, slug: 'sqlite-jdbc', type: 'optional']]) {
-            throw new IllegalStateException('Invalid NeoForge 26.4 CPM publication')
+        expected.eachWithIndex { Map target, int index ->
+            Map actual = targets[index]
+            Map listing = AssembleReleaseTask.publicationTarget(catalog, target,
+                    [version: version, channel: channel], actual.asset as Map, actual.sourcesAsset as Map)
+            if (actual.findAll { key, value -> !(key in ['build', 'preserve', 'states']) } != listing ||
+                    actual.asset?.file != AssembleReleaseTask.artifactName(target, version) ||
+                    actual.sourcesAsset?.file != AssembleReleaseTask.sourceArtifactName(target, version) ||
+                    actual.asset?.kind != 'mod' || actual.sourcesAsset?.kind != 'mod-sources' ||
+                    actual.asset?.target != target.id || actual.sourcesAsset?.target != target.id) {
+                throw new IllegalStateException("${target.id}: publication differs from catalog")
+            }
         }
     }
 
@@ -65,7 +67,8 @@ final class PublicationSupport {
         if (manifest.pluginReplacement != null && manifest.releasePlanDigest == null) {
             throw new IllegalStateException('Plugin replacement requires a pinned release plan')
         }
-        if (manifest.prerelease != (manifest.channel != 'release') ||
+        if (manifest.channel != ReleaseMetadata.channelFor(manifest.version) ||
+                manifest.prerelease != (manifest.channel != 'release') ||
                 manifest.targetCount != (manifest.targets as List).size() ||
                 manifest.targetCount != (manifest.selectedTargetIds as List)?.size()) {
             throw new IllegalStateException('inconsistent release manifest classification or target count')
@@ -141,11 +144,15 @@ final class PublicationSupport {
         if (targetIds != (manifest.selectedTargetIds as List).collect { it.toString() } as Set) {
             throw new IllegalStateException('selected target IDs differ from publication targets')
         }
-        requireCpmPatchScope(manifest.version, manifest.targets)
+        if (manifest.version != StandaloneBackfill.VERSION) {
+            requirePublicationScope(manifest.version, manifest.channel, manifest.platforms,
+                    manifest.targets, manifest.serverPlugin.publication, pluginOnly)
+        }
         validateServerPlugin(manifest, assets)
         if (manifest.releasePlanDigest != null) {
             Map plan = ReleasePlan.load(new File(bundleDirectory, 'release-plan.json'))
-            if (plan.mode != manifest.mode || plan.digest != manifest.releasePlanDigest || plan.sourceCommit != manifest.sourceCommit ||
+            if (plan.serverState.any { key, value -> key != 'publish' && manifest.serverPlugin[key] != value } ||
+                    plan.mode != manifest.mode || plan.digest != manifest.releasePlanDigest || plan.sourceCommit != manifest.sourceCommit ||
                     plan.tagCommit != manifest.tagCommit || plan.version != manifest.version ||
                     plan.componentKind != manifest.componentKind || plan.githubTag != manifest.githubTag ||
                     plan.components.collect { it.id }.toSet() !=
@@ -196,25 +203,27 @@ final class PublicationSupport {
 
     static boolean validPublicationGameVersions(Map target) {
         if (!(target.gameVersions instanceof List) || (target.gameVersions as List).isEmpty()) return false
-        if (target.id == 'fabric-26.4' && target.versionNumber == CatalogTools.CPM_PATCH_RELEASE) {
-            return target.loader == 'fabric' && target.minecraftVersion == '26.4' && target.gameVersions == ['26.4'] &&
-                    !target.containsKey('releaseStage') && !target.containsKey('runtimeVersion')
-        }
-        if (!target.containsKey('releaseStage') && !target.containsKey('runtimeVersion')) {
-            return (target.gameVersions as List).first() == target.minecraftVersion
-        }
-        String upstream = (target.gameVersions as List).first()?.toString()
-        String runtime = CatalogTools.minecraftExperimentalRuntimeVersion('26.4', upstream ?: '')
-        target.releaseStage == 'early' && target.id == 'fabric-26.4' && target.loader == 'fabric' &&
-                target.minecraftVersion == '26.4' && target.javaRelease == 25 &&
-                (target.gameVersions as List).size() == 1 && upstream ==~ /26\.4-(pre|rc)-[0-9]+/ &&
-                runtime != null && target.runtimeVersion == runtime
+        !target.containsKey('releaseStage') && !target.containsKey('runtimeVersion') &&
+                target.id == "${target.loader}-${target.minecraftVersion}" &&
+                target.gameVersions.first() == target.minecraftVersion &&
+                target.gameVersions.size() == target.gameVersions.toSet().size() &&
+                target.gameVersions.every { CatalogTools.stableMinecraftVersion(it) }
+    }
+
+    static boolean matchesPluginCoordinate(String expected, String version, String file, boolean preserved) {
+        if (!version || !expected) return false
+        if (version == expected && file == "nclskins-plugin-${version}.jar") return true
+        if (!preserved || !CatalogTools.VERSION_PATTERN.matcher(expected).matches()) return false
+        String buildOne = ServerPluginVersion.parse("pluginVersion=${expected}\npluginBuild=1\n")
+        version == buildOne && file == "nclskins-plugin-${expected}.jar"
     }
 
     static void validateServerPlugin(Map manifest, Map<String, Map> assets) {
         Map server = manifest.serverPlugin as Map
         boolean selected = server.reason in ['plugin-only', 'mod-only', 'joint']
-        if (!(server.publish instanceof Boolean) ||
+        if ((selected && (server.publish != (server.reason != 'mod-only') ||
+                server.componentKind != server.reason || (server.reason == 'plugin-only') != (manifest.componentKind == 'plugin-only'))) ||
+                !(server.publish instanceof Boolean) ||
                 (!selected && !(server.reason in ['initial', 'server-change', 'stable-promotion', 'unchanged'])) ||
                 !(server.activeVersion instanceof String) ||
                 (!selected && (!(server.currentFingerprint ==~ /[0-9a-f]{64}/) ||
@@ -235,16 +244,12 @@ final class PublicationSupport {
         boolean preserved = (manifest.preservedTargetIds as List)?.contains('server-plugin') == true
         String publicationVersion = publication.versionNumber?.toString()
         String manifestVersion = manifest.version.toString()
-        boolean validVersion = (server.pluginVersion != null && publicationVersion == server.pluginVersion) || publicationVersion == manifestVersion ||
-                (preserved && publicationVersion ==~ /${java.util.regex.Pattern.quote(manifestVersion)}\.[1-9][0-9]*/)
-        Map versionParts = ServerPluginVersion.parts(publicationVersion ?: '')
-        validVersion = manifest.componentKind == 'plugin-only' ? publicationVersion == manifestVersion :
-                validVersion && ServerPluginReleaseState.compareVersions(versionParts.base.toString(), manifestVersion) <= 0
-        String expectedFile = "nclskins-plugin-${publicationVersion}.jar"
-        boolean validFile = artifact.file == expectedFile || (preserved && versionParts.build == 1 &&
-                artifact.file == "nclskins-plugin-${versionParts.base}.jar")
+        boolean validVersion = matchesPluginCoordinate(server.pluginVersion ?: manifestVersion,
+                publicationVersion, artifact.file, preserved) && (manifest.componentKind == 'plugin-only' ?
+                publicationVersion == manifestVersion : ServerPluginReleaseState.compareVersions(
+                        ServerPluginVersion.parts(publicationVersion).base.toString(), manifestVersion) <= 0)
         if (publication.id != 'server-plugin' || publication.kind != 'server-plugin' ||
-                publication.name != "${publicationVersion}+universal" || !validVersion || !validFile ||
+                publication.name != "${publicationVersion}+universal" || !validVersion ||
                 sources.file != artifact.file?.toString()?.replaceFirst(/\.jar$/, '-sources.jar') ||
                 publication.channel != manifest.channel ||
                 publication.environment != 'server' ||
@@ -448,7 +453,7 @@ final class PublicationSupport {
                 dependencies  : (target.dependencies.modrinth as List).collect {
                     [project_id: it.projectId, dependency_type: it.type]
                 },
-                game_versions : target.gameVersions,
+                game_versions : platformGameVersions('modrinth', target),
                 version_type  : target.channel,
                 loaders       : desiredLoaders(target) as List,
                 featured      : false,
@@ -463,8 +468,9 @@ final class PublicationSupport {
     }
 
     private static List<String> platformGameVersions(String platform, Map target) {
-        if (platform == 'curseforge' && target.releaseStage == 'early' && validPublicationGameVersions(target)) {
-            return ['26.4-snapshot']
+        if (target.kind == 'server-plugin' ? !target.gameVersions.every { CatalogTools.stableMinecraftVersion(it) } :
+                !validPublicationGameVersions(target)) {
+            throw new IllegalStateException("${target.id}: invalid ${platform} game versions")
         }
         target.gameVersions as List<String>
     }

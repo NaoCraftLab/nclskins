@@ -46,7 +46,8 @@ final class WaveyLegacyComposition {
             } else if (value == '-XstartOnFirstThread' || value == '-Djava.net.preferIPv6Addresses=system'
                     || value.startsWith('--add-opens=') || value.startsWith('--add-exports=') || value.startsWith('--add-modules=')) vm.add(value)
             else if (value.startsWith('-DlegacyClassPath.file=') || value.startsWith('-DignoreList=') || value.startsWith('-DmergeModules=') || value.startsWith('-Dfml.modFolders=') || value.startsWith('-Dlog4j2.configurationFile=')
-                    || value in ['-Dforge.enableGameTest=true', '-Dneoforge.enableGameTest=true']) vm.add(value)
+                    || value in ['-Dforge.enableGameTest=true', '-Dneoforge.enableGameTest=true',
+                                 '-Dfml.gameLayerLibraries=', '-Dfml.pluginLayerLibraries=']) vm.add(value)
             else if (!(value ==~ /-Xm[sx][0-9]+[mMgG]/) && !value.startsWith('-Dfile.encoding=')
                     && !value.startsWith('-Duser.') && !value.startsWith('-Dforge.logging.') && value != '-ea')
                 throw new IllegalArgumentException('Unsafe legacy JVM argument')

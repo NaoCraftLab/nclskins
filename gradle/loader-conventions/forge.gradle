@@ -133,15 +133,17 @@ tasks.configureEach { candidate ->
 
 dependencies {
     minecraft "net.minecraftforge:forge:${targetSpec.minecraft.version}-${targetSpec.loader.version}"
-    compileOnly fg.deobf("dev.isxander:yet-another-config-lib:${yaclVersion}")
-    runtimeOnly fg.deobf("dev.isxander:yet-another-config-lib:${yaclVersion}")
+    def yacl = dependencies.create("dev.isxander:yet-another-config-lib:${yaclVersion}")
+    yacl.transitive = false
+    compileOnly fg.deobf(yacl)
+    runtimeOnly fg.deobf(yacl.copy())
     runtimeOnly "net.covers1624:DevLogin:${targetCatalog.plugins.devLogin}"
     compileOnly "io.github.llamalad7:mixinextras-common:${mixinExtrasVersion}"
     annotationProcessor(
         "org.spongepowered:mixin:${targetCatalog.plugins.mixinProcessor}:processor")
     annotationProcessor "io.github.llamalad7:mixinextras-common:${mixinExtrasVersion}"
     implementation(jarJar("io.github.llamalad7:mixinextras-forge:${mixinExtrasVersion}")) {
-        jarJar.ranged(it, "[${mixinExtrasVersion},0.6)")
+        jarJar.ranged(it, "[${mixinExtrasVersion},)")
     }
 }
 

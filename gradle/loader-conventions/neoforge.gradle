@@ -62,7 +62,7 @@ def neoForgeServerRun = nclskinsRunLayout.modDirectory(neoForgeRepositoryRoot, t
 
 dependencies {
     compileOnly(yaclCoordinate) {
-        transitive = yaclDevelopmentRuntimeEnabled
+        transitive = false
     }
     if (patchedYaclRuntime != null && yaclClientRunOnly) {
         tasks.withType(JavaExec).matching { it.name in ['runClient', 'runClientLicensed'] }.configureEach {
@@ -71,7 +71,7 @@ dependencies {
     } else if (patchedYaclRuntime != null) {
         add(yaclRuntimeConfiguration, files(patchedYaclRuntime))
     } else if (yaclDevelopmentRuntimeEnabled) {
-        add(yaclRuntimeConfiguration, yaclCoordinate)
+        add(yaclRuntimeConfiguration, yaclCoordinate) { transitive = false }
     }
 }
 

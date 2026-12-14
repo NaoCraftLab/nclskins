@@ -111,6 +111,8 @@ final class PlannedReleaseIntegrationTest {
             assertFalse(originalMods.isEmpty())
             Map component = plan.components.first()
             assertTrue(component.gameVersions.contains('26.4'))
+            assertFalse(component.gameVersions.contains('26.1'))
+            assertTrue(component.gameVersions.containsAll(['26.1.1', '26.1.2']))
             platform.unavailableCurseForgeTag = '26.4'
             assertEquals('server-plugin: platform game version or loader is not available',
                     assertThrows(IllegalStateException) {
@@ -258,7 +260,9 @@ final class PlannedReleaseIntegrationTest {
                 invalid.remove('digest')
                 invalid.serverState.sourceCommit = unrelatedCommit
                 File invalidFile = new File(planDirectory, 'wrong-state-source.json')
-                invalidFile.text = CatalogTools.json(ReleasePlan.seal(invalid))
+                assertThrows(IllegalStateException) { ReleasePlan.seal(invalid) }
+                invalid.digest = CatalogTools.sha256(CatalogTools.json(invalid).getBytes('UTF-8'))
+                invalidFile.text = CatalogTools.json(invalid)
                 println "W2 ancestor T=${plan.tagCommit}, S=${plan.sourceCommit}, U=${unrelatedCommit}; plan=${plan.digest}"
                 assertEquals('Invalid release plan server plugin state',
                         assertThrows(IllegalStateException) { ReleasePlan.load(invalidFile) }.message)
@@ -270,16 +274,17 @@ final class PlannedReleaseIntegrationTest {
                     ReleasePlan.requireCheckout(source, new LinkedHashMap(plan) + [version: '1.0.1'])
                 }
             }
+            List expectedIds = CatalogTools.loadCatalog(source).targets.findAll { it.releaseEligible }*.id
+            int preservedCount = fresh ? 0 : expectedIds.size() - (replacePlugin ? 1 : 0)
             if (fresh) {
-                assertEquals(CatalogTools.releaseTargets(CatalogTools.loadCatalog(source))*.id, plan.buildTargetIds)
-                assertEquals(13, plan.buildTargetIds.size())
-                Map early = plan.components.find { it.id == 'fabric-26.4' }
-                assertEquals(['26.4-pre-3'], early.gameVersions)
-                ['26.4-snapshot', 'Fabric', 'Java 25'].each { String missing ->
+                assertEquals(expectedIds, plan.buildTargetIds)
+                Map fabricFinal = plan.components.find { it.id == 'fabric-26.4' }
+                assertEquals(['26.4'], fabricFinal.gameVersions)
+                ['26.4', 'Fabric', 'Java 25'].each { String missing ->
                     platform.unavailableCurseForgeTag = missing
                     assertEquals('fabric-26.4: platform game version or loader is not available',
                             assertThrows(IllegalStateException) {
-                                PlanReleaseTask.verifyAvailability(platform, [early], 'fixture', 'fixture')
+                                PlanReleaseTask.verifyAvailability(platform, [fabricFinal], 'fixture', 'fixture')
                             }.message, missing)
                 }
                 platform.unavailableCurseForgeTag = null
@@ -287,13 +292,15 @@ final class PlannedReleaseIntegrationTest {
                 assertTrue(plan.components.every { it.build && !it.preserve && it.channel == 'beta' })
                 assertEquals('1.1.0-beta.1', plan.serverState.activeVersion)
                 assertEquals('1.1.0.1-beta.1', plan.serverState.pluginVersion)
+                PublicationIdentityTest.rejectChanges(plan.findAll { key, value -> key != 'digest' },
+                        new File(source, 'substitution.json'))
                 assertTrue(plan.preservedGithub.isEmpty())
                 assertNull(plan.pluginReplacement)
             } else {
                 assertEquals(['neoforge-26.3'], plan.buildTargetIds)
                 assertEquals(replacePlugin, plan.buildPlugin)
-                assertEquals(replacePlugin ? 12 : 13, plan.components.count { it.preserve })
-                assertEquals(replacePlugin ? 12 : 13, plan.preservedGithub.size())
+                assertEquals(preservedCount, plan.components.count { it.preserve })
+                assertEquals(preservedCount, plan.preservedGithub.size())
                 Map plugin = (plan.components as List<Map>).find { it.id == 'server-plugin' }
                 assertEquals("${platform.version}.${replacePlugin ? 2 : 1}".toString(), plugin.versionNumber)
                 assertEquals("${platform.version}.${replacePlugin ? 2 : 1}+universal".toString(), plugin.name)
@@ -358,8 +365,8 @@ final class PlannedReleaseIntegrationTest {
                     assertEquals(preserved[key].sha256, ReleaseBundle.sha256(file))
                 }
             }
-            assertEquals(fresh ? 0 : replacePlugin ? 12 : 13, manifest.preservedTargetIds.size())
-            assertEquals(13, manifest.targets.size())
+            assertEquals(preservedCount, manifest.preservedTargetIds.size())
+            assertEquals(expectedIds, manifest.targets*.id)
             Map inventory = platform.fetchAll(manifest, PublishPlatformsTask.publicationTargets(manifest), 'fixture', 'fixture')
             Map states = platform.classifyPerTarget(PublishPlatformsTask.publicationTargets(manifest), inventory)
             PublishPlatformsTask.requirePreserved(manifest, states)
@@ -368,17 +375,17 @@ final class PlannedReleaseIntegrationTest {
             }
             Map githubPlan = GithubReleaseSupport.plan(manifest, fresh ? [] : github.release().assets as List<Map>) { it.sha256 }
             assertTrue(githubPlan.conflicts.isEmpty())
-            assertEquals(fresh ? 0 : replacePlugin ? 12 : 13, githubPlan.actions.count { it.action == 'keep' })
-            assertEquals(fresh ? 14 : replacePlugin ? 2 : 1, githubPlan.actions.count { it.action == 'upload' })
+            assertEquals(preservedCount, githubPlan.actions.count { it.action == 'keep' })
+            assertEquals(fresh ? expectedIds.size() + 1 : replacePlugin ? 2 : 1, githubPlan.actions.count { it.action == 'upload' })
             if (fresh) {
-                Map early = manifest.targets.find { it.id == 'fabric-26.4' }
-                assertEquals(['26.4-pre-3'], early.gameVersions)
-                assertEquals(['26.4-pre-3'], PublicationSupport.modrinthMetadata(manifest, early).game_versions)
-                assertEquals(['26.4-snapshot', 'Fabric', 'Client', 'Server', 'Java 25'],
-                        PublicationSupport.curseForgeMetadata(manifest, early).gameVersionNames)
+                Map fabricFinal = manifest.targets.find { it.id == 'fabric-26.4' }
+                assertEquals(['26.4'], fabricFinal.gameVersions)
+                assertEquals(['26.4'], PublicationSupport.modrinthMetadata(manifest, fabricFinal).game_versions)
+                assertEquals(['26.4', 'Fabric', 'Client', 'Server', 'Java 25'],
+                        PublicationSupport.curseForgeMetadata(manifest, fabricFinal).gameVersionNames)
                 assertTrue(manifest.prerelease)
                 assertEquals('beta', manifest.channel)
-                assertEquals(28, manifest.assets.size())
+                assertEquals((expectedIds.size() + 1) * 2, manifest.assets.size())
                 assertEquals('nclskins-plugin-1.1.0.1-beta.1.jar', manifest.serverPlugin.artifact.file)
                 assertEquals('1.1.0-beta.1', manifest.serverPlugin.activeVersion)
                 PublishPlatformsTask.publicationTargets(manifest).each { Map target ->

@@ -18,8 +18,8 @@ class OptionalCompileReferenceTest {
         assertEquals(catalog.targets*.id, CatalogTools.releaseTargets(catalog, '1.3.3')*.id)
         assertEquals(14, CatalogTools.releaseTargets(catalog, '1.3.3')*.id.toSet().size())
         ['1.3.3-beta.1', '1.3.4', null].each { version ->
-            assertFalse(CatalogTools.releaseTargets(catalog, version).contains(target))
-            assertFalse(CatalogTools.nativeUpdateEndpoint(target, version))
+            assertTrue(CatalogTools.releaseTargets(catalog, version).contains(target))
+            assertTrue(CatalogTools.nativeUpdateEndpoint(target, version))
         }
         List inventory = ['1.3.2', '1.3.3'].collect { [version: it, targetIds: [target.id], url: "https://example.org/${it}"] }
         inventory.add([version: '1.3.4', targetIds: ['fabric-26.4'], url: 'https://example.org/next'])
@@ -27,9 +27,9 @@ class OptionalCompileReferenceTest {
         assertEquals('1.3.3', UpdateCatalogSite.nativeCatalog(catalog, inventory, target.id).promos['26.4-latest'])
         assertFalse(CatalogTools.optionalDependencyDevelopmentRuntimeEnabled(catalog, target, 'yet_another_config_lib_v3'))
         assertNull(CatalogTools.optionalDevelopmentArtifact(catalog, target, 'sqlite_jdbc'))
-        assertFalse(CatalogTools.releaseTargets(catalog).any { it.id == target.id })
+        assertTrue(CatalogTools.releaseTargets(catalog).contains(target))
         ['fancymenu', 'waveycapes', 'yet_another_config_lib_v3'].each { mod ->
-            assertEquals('neoforge-26.3', CatalogTools.optionalCompileTargetId(catalog, target, mod))
+            assertEquals(mod == 'waveycapes' ? 'neoforge-26.3' : target.id, CatalogTools.optionalCompileTargetId(catalog, target, mod))
         }
         CatalogTools.validate(repository, catalog)
     }
@@ -80,7 +80,11 @@ class OptionalCompileReferenceTest {
         Map catalog = CatalogTools.loadCatalog(repository)
         Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')
         target.releaseEligible = false
-        target.remove('releaseStage')
+        target.compileOnlyOptionalReferences.fancymenu = 'fabric-26.3'
+        catalog.optionalDependencies.fancymenu.versions.remove(target.id)
+        catalog.optionalDependencies.fancymenu.apiVersions.remove(target.id)
+        target.minecraft.putAll(compileVersion: '26.4-pre-3', runtimeVersion: '26.4-pre.3',
+                    minimumRuntimeVersion: '26.4-pre.3', predicate: '>=26.4-pre.3')
 
         CatalogTools.validate(repository, catalog)
         assertFalse(CatalogTools.releaseTargets(catalog).any { it.id == target.id })
@@ -93,14 +97,18 @@ class OptionalCompileReferenceTest {
 
     @Test
     void referencesCannotBePromotedOrUseAnAmbiguousOrForeignDonor() {
-        [promote: 'optional compile references require', sameTarget: 'invalid fancymenu compile reference donor',
+        [promote: 'must not be release eligible', sameTarget: 'invalid fancymenu compile reference donor',
          otherLine: 'invalid fancymenu compile reference donor', otherLoader: 'invalid waveycapes compile reference donor',
          knownExactPin: 'ambiguous or incompatible fancymenu', claimedRuntime: 'cannot have runtime artifacts',
          removeReference: 'WaveyCapes must pin'].each { mutation, expected ->
             Map catalog = CatalogTools.loadCatalog(repository)
             Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')
             target.releaseEligible = false
-            target.remove('releaseStage')
+            target.compileOnlyOptionalReferences.fancymenu = 'fabric-26.3'
+            catalog.optionalDependencies.fancymenu.versions.remove(target.id)
+            catalog.optionalDependencies.fancymenu.apiVersions.remove(target.id)
+            target.minecraft.putAll(compileVersion: '26.4-pre-3', runtimeVersion: '26.4-pre.3',
+                    minimumRuntimeVersion: '26.4-pre.3', predicate: '>=26.4-pre.3')
             Map fancy = catalog.optionalDependencies.fancymenu
             switch (mutation) {
                 case 'promote': target.releaseEligible = true; break
@@ -108,13 +116,13 @@ class OptionalCompileReferenceTest {
                 case 'otherLine': target.compileOnlyOptionalReferences.fancymenu = 'fabric-26.2'; break
                 case 'otherLoader': target.compileOnlyOptionalReferences.waveycapes = 'neoforge-26.3'; break
                 case 'knownExactPin': fancy.versions[target.id] = fancy.versions['fabric-26.3']; break
-                case 'claimedRuntime': fancy.runtimeArtifacts[target.id] = fancy.runtimeArtifacts['fabric-26.3']; break
+                case 'claimedRuntime': fancy.runtimeArtifacts[target.id] = ['maven.modrinth:Wq5SjeWM:vfSqvnY7']; break
                 case 'removeReference': target.compileOnlyOptionalReferences.remove('waveycapes'); break
             }
             def error = assertThrows(IllegalArgumentException, { CatalogTools.validate(repository, catalog) }, mutation)
             assertTrue(error.message.contains(expected), error.message)
             if (mutation == 'promote') {
-                assertFalse(CatalogTools.releaseTargets(catalog).any { it.id == target.id })
+                assertThrows(IllegalArgumentException) { CatalogTools.releaseTargets(catalog) }
             }
         }
     }

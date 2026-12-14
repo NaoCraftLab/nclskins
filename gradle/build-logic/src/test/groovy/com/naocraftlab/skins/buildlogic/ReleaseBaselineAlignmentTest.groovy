@@ -170,9 +170,11 @@ class ReleaseBaselineAlignmentTest {
         artifact.text = 'fixture artifact'
         String source = ReleaseSelection.git(root, ['rev-parse', 'HEAD']).trim()
         String tag = ReleaseSelection.git(root, ['rev-parse', '1.0.0^{commit}']).trim()
-        Map data = [schemaVersion: 1, version: '1.4.0', sourceCommit: source, tagCommit: tag,
-                    components: [], buildTargetIds: [], serverState: [schemaVersion: 1, sealed: true,
-                        currentVersion: '1.4.0', sourceCommit: tag, activeVersion: '1.0.0']]
+        Map data = StableFamilyReleaseTest.modPlan('1.4.0')
+        data.sourceCommit = source
+        data.tagCommit = tag
+        data.serverState.sourceCommit = tag
+        data.serverState.activeVersion = '1.0.0'
         File plan = new File(root, 'build/release-plan/first.json')
         plan.parentFile.mkdirs()
         plan.text = CatalogTools.json(ReleasePlan.seal(data))
@@ -265,8 +267,7 @@ tasks.register('generateMetadata', GenerateMetadataTask) {
     versionFile.set(layout.projectDirectory.file('gradle/version.properties'))
     targetId.set('fabric-26.2')
     requiredServerPluginVersion.set(providers.environmentVariable('NCLSKINS_SERVER_PLUGIN_BASELINE')
-            .orElse('').map { MetadataRenderer.effectiveRequiredServerPluginVersion(
-                CatalogTools.loadVersion(rootDir), it) })
+            .orElse('').map { MetadataRenderer.configuredRequiredServerPluginVersion(rootDir, it) })
     outputDirectory.set(layout.buildDirectory.dir('metadata'))
 }
 '''

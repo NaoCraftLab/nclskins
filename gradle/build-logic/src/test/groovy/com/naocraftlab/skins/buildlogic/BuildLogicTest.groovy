@@ -169,7 +169,7 @@ public final class TmpProbe {
                 catalog.targets.collect { "targets/${it.minecraft.version}/${it.loader.id}".toString() },
                 catalog.targets.collect { it.path })
         assertEquals(14, catalog.targets.size())
-        assertEquals(13, CatalogTools.releaseTargets(catalog).size())
+        assertEquals(catalog.targets*.id, CatalogTools.releaseTargets(catalog)*.id)
         assertEquals(14, CatalogTools.releaseTargets(catalog, '1.3.2').size())
         assertEquals('NCL Skins Plugin', catalog.serverPlugin.name)
         assertEquals('nclskins-plugin', catalog.serverPlugin.slug)
@@ -234,10 +234,10 @@ public final class TmpProbe {
         assertEquals([
                 version: '26.3', predicate: '>=26.3', epoch: '26.3'
         ], finalTarget.minecraft)
-        assertEquals('0.20.1', finalTarget.loader.version)
-        assertEquals('>=0.20.1', finalTarget.loader.predicate)
-        assertEquals('0.161.0+26.3', finalTarget.loader.apiVersion)
-        assertEquals('>=0.161.0+26.3', finalTarget.loader.apiPredicate)
+        assertEquals('0.19.3', finalTarget.loader.version)
+        assertEquals('>=0.19.3', finalTarget.loader.predicate)
+        assertEquals('0.160.5+26.3', finalTarget.loader.apiVersion)
+        assertEquals('>=0.160.5+26.3', finalTarget.loader.apiPredicate)
         assertEquals('21.0.0-beta.1', finalTarget.loader.modMenuVersion)
         assertEquals('3.9.6+26.3-fabric',
                 catalog.optionalDependencies.yet_another_config_lib_v3.versions['fabric-26.3'])
@@ -252,8 +252,8 @@ public final class TmpProbe {
         assertEquals([
                 version: '26.3', predicate: '[26.3,)', epoch: '26.3'
         ], neoForgeTarget.minecraft)
-        assertEquals('26.3.0.6-beta', neoForgeTarget.loader.version)
-        assertEquals('[26.3.0.6-beta,)', neoForgeTarget.loader.predicate)
+        assertEquals('26.3.0.0-beta', neoForgeTarget.loader.version)
+        assertEquals('[26.3.0.0-beta,)', neoForgeTarget.loader.predicate)
         assertEquals(25, neoForgeTarget.java.release)
         assertEquals(25580, neoForgeTarget.development.serverPort)
         assertEquals('3.9.7+26.3-neoforge',
@@ -400,9 +400,12 @@ public final class TmpProbe {
         String fabric = new File(repository, 'gradle/loader-conventions/fabric.gradle').text
         String forge = new File(repository, 'gradle/loader-conventions/forge.gradle').text
         String neoForge = new File(repository, 'gradle/loader-conventions/neoforge.gradle').text
-        assertTrue(fabric.contains('add(modMenuConfiguration, "dev.isxander:yet-another-config-lib:${yaclVersion}")'))
-        assertTrue(forge.contains('runtimeOnly fg.deobf("dev.isxander:yet-another-config-lib:${yaclVersion}")'))
-        assertTrue(neoForge.contains('add(yaclRuntimeConfiguration, yaclCoordinate)'))
+        assertTrue(fabric.contains('[clientCompileOnlyConfiguration, modMenuConfiguration].each { scope ->'))
+        assertTrue(fabric.contains('add(scope, "dev.isxander:yet-another-config-lib:${yaclVersion}") { transitive = false }'))
+        assertTrue(forge.contains('def yacl = dependencies.create("dev.isxander:yet-another-config-lib:${yaclVersion}")'))
+        assertTrue(forge.contains('yacl.transitive = false'))
+        assertTrue(forge.contains('runtimeOnly fg.deobf(yacl.copy())'))
+        assertTrue(neoForge.contains('add(yaclRuntimeConfiguration, yaclCoordinate) { transitive = false }'))
     }
 
     @Test
@@ -521,7 +524,7 @@ public final class TmpProbe {
         String fabric = new File(repository, 'gradle/loader-conventions/fabric.gradle').text
         String forge = new File(repository, 'gradle/loader-conventions/forge.gradle').text
         String neoforge = new File(repository, 'gradle/loader-conventions/neoforge.gradle').text
-        String forgeTarget = new File(repository, 'targets/1.20.1/forge/build.gradle').text
+
         String settings = new File(repository, 'settings.gradle').text
 
         assertTrue(fabric.contains('mappings loom.layered()'))
@@ -531,8 +534,22 @@ public final class TmpProbe {
         assertTrue(neoforge.contains('parchment {'))
         assertTrue(neoforge.contains('parchmentArtifact ='))
         assertTrue(settings.contains("maven { url = 'https://maven.parchmentmc.org' }"))
-        assertTrue(forgeTarget.contains(
-                "id 'org.parchmentmc.librarian.forgegradle' version '${catalog.plugins.librarian}'"))
+    }
+
+    @Test
+    void wrapperDistributionAndChecksumMustMatchBothCatalogFamilies() {
+        CatalogTools.validate(repository, catalog)
+        catalog.gradleFamilies.keySet().each { family ->
+            ['version': '1.2.3', 'distributionSha256Sum': '0' * 64].each { key, value ->
+                Map changed = CatalogTools.loadCatalog(repository)
+                changed.gradleFamilies[family][key] = value
+                def failure = assertThrows(IllegalArgumentException) { CatalogTools.validate(repository, changed) }
+                assertTrue(failure.message.contains("${family}: wrapper"))
+            }
+        }
+        Map dynamic = CatalogTools.loadCatalog(repository)
+        dynamic.plugins.loom = 'latest.release'
+        assertThrows(IllegalArgumentException) { CatalogTools.validate(repository, dynamic) }
     }
 
     @Test
@@ -836,7 +853,8 @@ public final class TmpProbe {
         Map family = catalog.targets.find { it.id == 'fabric-26.1' } as Map
         assertEquals(['26.1', '26.1.1', '26.1.2'], family.compatibility.minecraftVersions)
         assertEquals(
-                [minecraftVersion: '26.1.2', loaderVersion: '0.20.1', serverPort: 25578],
+                [minecraftVersion: '26.1.2', runtimeVersion: '26.1.2', loaderVersion: '0.18.4', serverPort: 25578,
+                 apiVersion: '0.144.0+26.1', baseline: false, developmentOnly: false, standalone: false],
                 CatalogTools.compatibilityRuntime(family, '26.1.2'))
         assertThrows(IllegalArgumentException) {
             CatalogTools.compatibilityRuntime(family, '26.1.3')
@@ -993,11 +1011,11 @@ public final class TmpProbe {
                 assertEquals("[${target.minecraft.version},)".toString(), target.minecraft.predicate)
             }
         }
-        assertEquals(['0.20.1'] as Set,
+        assertEquals(['0.16.0', '0.17.3', '0.18.4', '0.19.3', '0.20.0'] as Set,
                 catalog.targets.findAll { it.loader.id == 'fabric' }.collect { it.loader.version } as Set)
         Map neoForgeExtraction = catalog.targets.find { it.id == 'neoforge-26.2' } as Map
-        assertEquals('26.2.0.57', neoForgeExtraction.loader.version)
-        assertEquals('[26.2.0.57,)', neoForgeExtraction.loader.predicate)
+        assertEquals('26.2.0.0-beta', neoForgeExtraction.loader.version)
+        assertEquals('[26.2.0.0-beta,)', neoForgeExtraction.loader.predicate)
     }
 
     @Test
@@ -1018,7 +1036,7 @@ public final class TmpProbe {
     @Test
     void upperBoundAndMismatchedFabricFloorAreRejected() {
         Map upperBound = cloneMap(catalog)
-        upperBound.targets.find { it.id == 'forge-1.20.1' }.loader.predicate = '[47.4.10,48)'
+        upperBound.targets.find { it.id == 'forge-1.20.1' }.loader.predicate = '[47.2.29,48)'
         assertThrows(IllegalArgumentException) { CatalogTools.validate(repository, upperBound) }
         Map minecraftUpperBound = cloneMap(catalog)
         minecraftUpperBound.targets.find { it.id == 'neoforge-26.1' }.minecraft.predicate = '[26.1,26.2)'
@@ -1056,9 +1074,15 @@ public final class TmpProbe {
         assertNull(CatalogTools.minecraftExperimentalRuntimeVersion('26.3', '26.3-pre-two'))
         assertNull(CatalogTools.minecraftExperimentalRuntimeVersion('26.3', '26.4-pre-2'))
 
+        Map experimental = cloneMap(catalog)
+        Map baseline = experimental.targets.find { it.id == 'fabric-26.4' }
+        baseline.compileOnlyOptionalReferences.fancymenu = 'fabric-26.3'
+        baseline.releaseEligible = false
+        experimental.optionalDependencies.fancymenu.versions.remove(baseline.id)
+        experimental.optionalDependencies.fancymenu.apiVersions.remove(baseline.id)
         ['snapshot-10': 'alpha.10', 'pre-2': 'pre.2', 'rc-1': 'rc.1'].each {
             String compileSuffix, String runtimeSuffix ->
-            Map valid = cloneMap(catalog)
+            Map valid = cloneMap(experimental)
             Map target = valid.targets.find { it.id == 'fabric-26.4' } as Map
             target.releaseEligible = false
             target.remove('releaseStage')
@@ -1069,7 +1093,7 @@ public final class TmpProbe {
             CatalogTools.validate(repository, valid)
         }
 
-        Map malformed = cloneMap(catalog)
+        Map malformed = cloneMap(experimental)
         Map malformedMinecraft = malformed.targets.find { it.id == 'fabric-26.4' }.minecraft as Map
         malformedMinecraft.compileVersion = '26.4-preview-2'
         malformedMinecraft.runtimeVersion = '26.4-pre.2'
@@ -1077,7 +1101,7 @@ public final class TmpProbe {
         malformedMinecraft.predicate = '>=26.4-pre.2'
         assertThrows(IllegalArgumentException) { CatalogTools.validate(repository, malformed) }
 
-        Map stale = cloneMap(catalog)
+        Map stale = cloneMap(experimental)
         Map staleMinecraft = stale.targets.find { it.id == 'fabric-26.4' }.minecraft as Map
         staleMinecraft.compileVersion = '26.4-pre-2'
         staleMinecraft.runtimeVersion = '26.4-pre.2'
@@ -1085,7 +1109,7 @@ public final class TmpProbe {
         staleMinecraft.predicate = '>=26.4-alpha.10'
         assertThrows(IllegalArgumentException) { CatalogTools.validate(repository, stale) }
 
-        Map future = cloneMap(catalog)
+        Map future = cloneMap(experimental)
         Map futureMinecraft = future.targets.find { it.id == 'fabric-26.4' }.minecraft as Map
         futureMinecraft.compileVersion = '26.4-pre-2'
         futureMinecraft.runtimeVersion = '26.4-pre.2'
@@ -1093,7 +1117,7 @@ public final class TmpProbe {
         futureMinecraft.predicate = '>=26.4-rc.1'
         assertThrows(IllegalArgumentException) { CatalogTools.validate(repository, future) }
 
-        Map released = cloneMap(catalog)
+        Map released = cloneMap(experimental)
         Map releasedTarget = released.targets.find { it.id == 'fabric-26.4' } as Map
         releasedTarget.minecraft.compileVersion = '26.4-pre-2'
         releasedTarget.minecraft.runtimeVersion = '26.4-pre.2'
@@ -1543,13 +1567,13 @@ public final class TmpProbe {
                 assertEquals([main: [target.metadata.serverEntrypoint], client: [target.metadata.entrypoint], modmenu: [target.metadata.modMenuEntrypoint]], metadata.entrypoints)
                 assertEquals(catalog.mod.descriptions.en_us, metadata.description)
                 assertEquals(catalog.mod.contact, metadata.contact)
-                assertEquals([
+                Map expectedSuggestions = [
                         modmenu    : ">=${target.loader.modMenuVersion}".toString(),
-                        fancymenu: '*',
                         cpm: '*',
-                        sqlite_jdbc              : catalog.optionalDependencies.sqlite_jdbc.predicates.fabric,
+                        'sqlite-jdbc'            : catalog.optionalDependencies.sqlite_jdbc.predicates.fabric,
                         yet_another_config_lib_v3: CatalogTools.optionalDependencyPredicate(catalog, target, 'yet_another_config_lib_v3')
-                ], metadata.suggests)
+                ]
+                assertEquals(expectedSuggestions, metadata.suggests)
                 assertEquals(true, metadata.custom.modmenu.update_checker)
                 assertEquals([
                         'modmenu.modrinth'              : 'https://modrinth.com/mod/nclskins',
@@ -1658,7 +1682,7 @@ public final class TmpProbe {
         Set<String> taskNames = [] as Set
         IdeaRunConfigurations.orderedModRuntimes(catalog).each { Map runtime ->
             Map target = runtime.target as Map
-            String minecraftVersion = runtime.minecraftVersion.toString()
+            String minecraftVersion = runtime.minecraftVersion.toString().split('-', 2)[0]
             assertEquals([
                     "${minecraftVersion}:${target.loader.id}:runClient".toString(),
                     "${minecraftVersion}:${target.loader.id}:runClientLicensed".toString(),
@@ -1683,7 +1707,9 @@ public final class TmpProbe {
                 assertEquals('$PROJECT_DIR$', configuration.ExternalSystemSettings.option.find { it.@name == 'externalProjectPath' }.@value.toString())
                 assertEquals(taskName, configuration.ExternalSystemSettings.option.find { it.@name == 'taskNames' }.list.option.@value.toString())
                 assertEquals('-PnclskinsDevLogging=true ' +
-                        "-PnclskinsBuildLogicWorkspace=${IdeaRunConfigurations.buildLogicWorkspace(target, minecraftVersion, runKind)}",
+                        "-PnclskinsBuildLogicWorkspace=${IdeaRunConfigurations.buildLogicWorkspace(target, minecraftVersion, runKind)}" +
+                        ' --project-cache-dir "$PROJECT_DIR$/.gradle/workspaces/' +
+                        IdeaRunConfigurations.buildLogicWorkspace(target, minecraftVersion, runKind) + '"',
                         configuration.ExternalSystemSettings.option
                                 .find { it.@name == 'scriptParameters' }.@value.toString())
                 assertEquals('', configuration.ExternalSystemSettings.option
@@ -1707,7 +1733,8 @@ public final class TmpProbe {
             assertEquals(taskName, configuration.ExternalSystemSettings.option
                     .find { it.@name == 'taskNames' }.list.option.@value.toString())
             assertEquals('-PnclskinsDevLogging=true ' +
-                    "-PnclskinsBuildLogicWorkspace=${taskName.toLowerCase(Locale.ROOT)}",
+                    "-PnclskinsBuildLogicWorkspace=${taskName.toLowerCase(Locale.ROOT)}" +
+                    ' --project-cache-dir "$PROJECT_DIR$/.gradle/workspaces/' + taskName.toLowerCase(Locale.ROOT) + '"',
                     configuration.ExternalSystemSettings.option
                             .find { it.@name == 'scriptParameters' }.@value.toString())
             assertEquals('', configuration.ExternalSystemSettings.option
@@ -1718,8 +1745,8 @@ public final class TmpProbe {
                 IdeaRunConfigurations.RUN_KINDS.size() +
                 catalog.serverPluginTopologies.size(), taskNames.size())
         List<String> configurationNames = IdeaRunConfigurations.orderedConfigurationNames(catalog)
-        assertEquals(91, configurationNames.size())
-        assertEquals(91, configurationNames.toSet().size())
+        assertEquals(taskNames.size(), configurationNames.size())
+        assertEquals(taskNames.size(), configurationNames.toSet().size())
         assertFalse(configurationNames.contains('26.4:bungeecord:paper:runProxy'))
         assertTrue(configurationNames.containsAll([
                 '26.3:paper:runServer', '26.3:folia:runServer',
@@ -1924,7 +1951,7 @@ public final class TmpProbe {
             assertEquals('--dry-run', client[-1])
             assertEquals(TargetRuntime.wrapper(repository, catalog, target).absolutePath, client.first())
             assertTrue(client.contains(
-                    "-PnclskinsBuildLogicWorkspace=${IdeaRunConfigurations.buildLogicWorkspace(target, target.minecraft.version.toString(), 'Client')}".toString()))
+                    "-PnclskinsBuildLogicWorkspace=target-${IdeaRunConfigurations.buildLogicWorkspace(target, target.minecraft.version.toString(), 'Client')}".toString()))
             assertTrue(TargetRunTask.command(
                     repository, catalog, target, 'Client', true, true)
                     .contains('-PnclskinsDevLogging=true'))
@@ -1936,7 +1963,7 @@ public final class TmpProbe {
             List<String> server = TargetRunTask.command(repository, catalog, target, 'Server', true)
             assertTrue(server.contains('runServer'))
             [client, licensed, server].each { List<String> command ->
-                assertEquals(target.id == 'fabric-26.4' ? ['-PnclskinsRunMinecraftVersion=26.4'] : [],
+                assertEquals([],
                         command.findAll { it.startsWith('-PnclskinsRunMinecraftVersion=') })
             }
             int port = target.development.serverPort as int
@@ -2138,7 +2165,7 @@ public final class TmpProbe {
         assertTrue(convention.contains('add(yaclRuntimeConfiguration, files(patchedYaclRuntime))'))
         assertTrue(convention.contains('yaclRuntimeGraph.transitive = false'))
         assertTrue(convention.contains('outputArtifact.set(nclskinsClientRuntimeDirectory.file('))
-        assertTrue(convention.contains('transitive = yaclDevelopmentRuntimeEnabled'))
+        assertTrue(convention.contains('compileOnly(yaclCoordinate) {\n        transitive = false'))
         assertTrue(convention.contains('else if (yaclDevelopmentRuntimeEnabled)'))
         assertTrue(convention.contains("url = 'https://maven.fabricmc.net/'"))
         assertTrue(convention.contains("content { includeGroup 'net.fabricmc.fabric-api' }"))
@@ -2190,7 +2217,7 @@ public final class TmpProbe {
                 assertEquals(2, actual.count('[[dependencies.yet_another_config_lib_v3]]'))
                 assertEquals(1, actual.count('[["dependencies.yet_another_config_lib_v3"]]'))
                 assertEquals(1, actual.count('versionRange = "[26.3]"'))
-                assertEquals(1, actual.count('versionRange = "[26.3.0.6-beta]"'))
+                assertEquals(1, actual.count('versionRange = "[26.3.0.0-beta]"'))
                 assertEquals(1, actual.count('versionRange = "[26.2,26.3)"'))
                 assertArrayEquals(nested, zip.getInputStream(zip.getEntry('META-INF/jarjar/nested.jar'))
                         .withCloseable { it.readAllBytes() })

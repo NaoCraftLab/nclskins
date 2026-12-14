@@ -14,9 +14,18 @@ final class ReleasePlan {
                 !(plan.components instanceof List) || !(plan.buildTargetIds instanceof List)) {
             throw new IllegalStateException('Invalid or modified release plan')
         }
+        requirePublicationScope(plan)
+        plan.digest = digest
+        plan
+    }
+
+    private static void requireState(Map plan) {
+        boolean pluginOnly = plan.componentKind == 'plugin-only'
         Map state = plan.serverState instanceof Map ? plan.serverState as Map : [:]
         Object active = state.activeVersion
         if (!(state.schemaVersion in [1, 2]) || state.sealed != true ||
+                (state.schemaVersion == 1 && (state.componentKind != null || state.requestedVersion != null ||
+                        state.reason in ['joint', 'plugin-only', 'mod-only'])) ||
                 state.currentVersion != plan.version || state.sourceCommit != (pluginOnly ? plan.sourceCommit : plan.tagCommit) ||
                 !(active instanceof String) || !CatalogTools.VERSION_PATTERN.matcher(active as String).matches()) {
             throw new IllegalStateException('Invalid release plan server plugin state')
@@ -28,7 +37,8 @@ final class ReleasePlan {
             } catch (IllegalArgumentException error) {
                 throw new IllegalStateException('Invalid release plan server plugin state', error)
             }
-            if (state.requestedVersion != plan.version || state.componentKind != selection.kind ||
+            if (!ServerPluginVersion.isFullVersion(state.pluginVersion.toString()) ||
+                    state.requestedVersion != plan.version || state.componentKind != selection.kind ||
                     state.reason != selection.kind || state.activeVersion != selection.baseline ||
                     state.publish != (selection.kind != 'mod-only') || pluginOnly != (selection.kind == 'plugin-only')) {
                 throw new IllegalStateException('Invalid selected release plan state')
@@ -45,9 +55,6 @@ final class ReleasePlan {
         } else if (plan.componentKind != null || plan.githubTag != null) {
             throw new IllegalStateException('Unexpected release plan identity')
         }
-        requirePublicationScope(plan)
-        plan.digest = digest
-        plan
     }
 
     static Map seal(Map plan) {
@@ -56,14 +63,36 @@ final class ReleasePlan {
     }
 
     private static void requirePublicationScope(Map plan) {
-        StandaloneBackfill.requirePlan(plan)
-        List<Map> targets = plan.components.findAll { it.id != 'server-plugin' }
-        PublicationSupport.requireCpmPatchScope(plan.version, targets)
-        if (plan.version == CatalogTools.CPM_PATCH_RELEASE &&
-                (targets*.id.toSet().size() != 14 || targets.size() != 14 ||
-                        plan.buildTargetIds != targets.findAll { it.build }*.id)) {
-            throw new IllegalStateException('Incorrect mod release selection')
+        requireState(plan)
+        if (plan.release?.version != plan.version || plan.release.channel != ReleaseMetadata.channelFor(plan.version) ||
+                plan.release.prerelease != (plan.release.channel != 'release')) {
+            throw new IllegalStateException('Incorrect release version or channel')
         }
+        if (plan.version == StandaloneBackfill.VERSION) {
+            StandaloneBackfill.requirePlan(plan)
+            return
+        }
+        List<Map> targets = plan.components.findAll { it.id != 'server-plugin' }
+        List<Map> plugins = plan.components.findAll { it.id == 'server-plugin' }
+        Map plugin = plugins ? plugins.first() : null
+        Map state = plan.serverState
+        if ((state.publish == true && !plugin) || (state.publish != true && plugin &&
+                (state.schemaVersion == 2 || !plugin.preserve)) || (plugin &&
+                (plugin.channel != plan.release.channel || !PublicationSupport.matchesPluginCoordinate(
+                        state.pluginVersion ?: plan.version, plugin.versionNumber, plugin.asset?.file, plugin.preserve == true) ||
+                plugin.sourcesAsset?.file != plugin.asset.file.replaceFirst(/\.jar$/, '-sources.jar') ||
+                plugin.name != "${plugin.versionNumber}+universal" || plugin.asset.kind != 'server-plugin' ||
+                plugin.sourcesAsset.kind != 'server-plugin-sources'))) {
+            throw new IllegalStateException('Incorrect server plugin selection or coordinate')
+        }
+        if (plugins.size() > 1 || plan.buildPlugin != plugins.any { it.build } ||
+                plan.buildTargetIds != targets.findAll { it.build }*.id ||
+                plan.components.any { !(it.build instanceof Boolean) || !(it.preserve instanceof Boolean) ||
+                        (it.build && it.preserve) }) {
+            throw new IllegalStateException('Incorrect build selection')
+        }
+        PublicationSupport.requirePublicationScope(plan.version, plan.release?.channel, plan.platforms,
+                targets, plugin, plan.componentKind == 'plugin-only')
     }
 
     static Map classify(Map desired, Map inventories, boolean recovered, boolean alreadyReleased = false) {
