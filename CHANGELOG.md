@@ -1,3 +1,9 @@
+## 1.3.4
+
+### Fixed
+
+- Restored Ears support in the look editor and gallery. In-world previews once again show the selected skin’s 3D features and preserve its original transparency
+
 ## 1.3.3
 
 ### Fixed
