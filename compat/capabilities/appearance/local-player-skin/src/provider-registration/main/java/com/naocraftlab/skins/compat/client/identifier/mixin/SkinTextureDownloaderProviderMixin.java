@@ -8,9 +8,12 @@ import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.naocraftlab.skins.compat.client.identifier.FeatureSkinTextureDownloader;
+import com.naocraftlab.skins.compat.client.identifier.KelvinSkinRegistration;
 import com.naocraftlab.skins.compat.client.identifier.SneakyUnmodifiedSkinPixels;
 import com.naocraftlab.skins.runtime.CapeProjection;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import net.minecraft.client.renderer.texture.SkinTextureDownloader;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.renderer.texture.TextureProvider;
@@ -24,11 +27,27 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(SkinTextureDownloader.class)
 abstract class SkinTextureDownloaderProviderMixin {
     @Shadow @Final private TextureManager textureManager;
+    @Shadow @Final private Executor mainThreadExecutor;
+
+    @WrapMethod(method = "registerTextureInManager(Lnet/minecraft/core/ClientAsset$Texture;Lcom/mojang/blaze3d/platform/NativeImage;)Ljava/util/concurrent/CompletableFuture;",
+            require = 1, expect = 1, allow = 1)
+    private CompletableFuture<ClientAsset.Texture> ncl$trackFeatureImage(ClientAsset.Texture texture, NativeImage image,
+            Operation<CompletableFuture<ClientAsset.Texture>> original) {
+        if (!((Object) this instanceof FeatureSkinTextureDownloader feature)) return original.call(texture, image);
+        var registration = KelvinSkinRegistration.bind(image, feature, textureManager, texture.texturePath());
+        try {
+            return registration.track(image, original.call(texture, image), mainThreadExecutor);
+        } catch (RuntimeException | Error failure) {
+            registration.finishImage(image);
+            throw failure;
+        }
+    }
 
     @WrapMethod(method = "lambda$registerTextureInManager$0(Lcom/mojang/blaze3d/platform/NativeImage;Lnet/minecraft/core/ClientAsset$Texture;)Lnet/minecraft/core/ClientAsset$Texture;",
             require = 1, expect = 1, allow = 1)
     private ClientAsset.Texture ncl$admitOwnedImage(NativeImage image, ClientAsset.Texture texture,
             Operation<ClientAsset.Texture> original) {
+        KelvinSkinRegistration.handOffToVanilla(image);
         if ((Object) this instanceof FeatureSkinTextureDownloader feature && !feature.mayPublish(texture.texturePath())) {
             image.close();
             throw new CancellationException();

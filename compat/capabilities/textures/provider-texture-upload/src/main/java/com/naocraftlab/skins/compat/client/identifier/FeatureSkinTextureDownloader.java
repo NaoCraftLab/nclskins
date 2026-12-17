@@ -11,10 +11,26 @@ import net.minecraft.resources.Identifier;
 public final class FeatureSkinTextureDownloader extends SkinTextureDownloader {
     private final NativePlayerSkinLifecycle.Registration registration;
     private TextureProvider<?, ?> provider;
+    private Runnable externalClose;
 
     FeatureSkinTextureDownloader(Proxy proxy, TextureManager manager, Executor clientExecutor, Identifier location) {
         super(proxy, manager, clientExecutor);
         registration = NativePlayerSkinLifecycle.registration(location.toString()).orElseThrow();
+    }
+
+    void onExternalClose(Runnable release) {
+        externalClose = release;
+    }
+
+    @Override
+    public void close() {
+        Runnable release = externalClose;
+        externalClose = null;
+        try {
+            super.close();
+        } finally {
+            if (release != null) release.run();
+        }
     }
 
     public boolean mayPublish(Identifier location) {

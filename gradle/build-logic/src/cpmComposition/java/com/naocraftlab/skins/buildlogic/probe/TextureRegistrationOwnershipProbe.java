@@ -25,6 +25,9 @@ public final class TextureRegistrationOwnershipProbe {
     private static Runnable afterCreation;
     private static Client client;
     private static boolean provider;
+    private static String kelvin;
+    private static Object kelvinHandle;
+    private static Resources kelvinResources;
     private static final List<Image> images = new ArrayList<>();
 
     public static void main(String[] args) throws Exception {
@@ -42,6 +45,7 @@ public final class TextureRegistrationOwnershipProbe {
         names.put(NATIVE + "AbstractTexture", internal(Texture.class));
         names.put(NATIVE + "DynamicTexture", internal(Dynamic.class));
         names.put(NATIVE + "TextureResources", internal(Resources.class));
+        names.put(NATIVE + "TextureHandle", internal(Handle.class));
         names.put(NATIVE + "TextureProvider", internal(Provider.class));
         names.put(NATIVE + "ExternalTextureProvider", internal(External.class));
         names.put(NATIVE + "SkinTextureDownloader", SELF + "$LinkedDownloader");
@@ -51,8 +55,9 @@ public final class TextureRegistrationOwnershipProbe {
         names.put("com/naocraftlab/skins/runtime/CapeProjection", internal(Projection.class));
         names.put(PRODUCT + "mixin/TextureManagerProviderAccessor", internal(ManagerAccess.class));
         names.put(PRODUCT + "mixin/TextureManagerEntryProviderAccessor", internal(EntryAccess.class));
+        names.put(PRODUCT + "mixin/ExternalSkinProviderAccessor", internal(ExternalAccess.class));
         List<String> owners = new ArrayList<>(List.of("IdentifierNativeTextureBackend", "IdentifierTextureRegistry", "IdentifierTextureRegistry$NativeTexture"));
-        if (provider) owners.addAll(List.of("FeatureSkinTextureDownloader", "FeatureSkinTextureDownloader$1"));
+        if (provider) owners.addAll(List.of("FeatureSkinTextureDownloader", "FeatureSkinTextureDownloader$1", "KelvinSkinRegistration"));
         else owners.addAll(List.of("RegisteredTextureAccess", "SkinTextureRegistrationOwner"));
         owners.forEach(owner -> names.put(PRODUCT + owner, SELF + "$Linked" + owner));
         Map<String, byte[]> definitions = new HashMap<>();
@@ -69,6 +74,16 @@ public final class TextureRegistrationOwnershipProbe {
         init.instructions.add(new InsnNode(Opcodes.RETURN)); init.maxStack = 4; init.maxLocals = 4;
         downloader.methods.add(init);
         ClassNode downloadHook = node(PRODUCT + "mixin/SkinTextureDownloaderProviderMixin");
+        if (provider) {
+            verifyBinding(downloadHook, "ncl$trackFeatureImage",
+                    "registerTextureInManager(Lnet/minecraft/core/ClientAsset$Texture;Lcom/mojang/blaze3d/platform/NativeImage;)Ljava/util/concurrent/CompletableFuture;");
+            ClassNode handle = node(PRODUCT + "mixin/KelvinSkinHandleMixin");
+            handle.access = Opcodes.ACC_PUBLIC;
+            handle.interfaces.add(internal(Handle.class));
+            handle.methods.stream().filter(m -> m.name.equals("<init>")).forEach(m -> m.access = Opcodes.ACC_PUBLIC);
+            names.put(handle.name, SELF + "$LinkedKelvin");
+            definitions.put((SELF + "$LinkedKelvin").replace('/', '.'), remap(handle, names));
+        }
         if (provider && args.length > 0) bypassAdmission(downloadHook, "ncl$admitOwnedImage", "mayPublish");
         if (!provider) verifyBinding(downloadHook, "nclskins$captureSkinPixels",
                 "registerTextureInManager(Lnet/minecraft/core/ClientAsset$Texture;Lcom/mojang/blaze3d/platform/NativeImage;)Ljava/util/concurrent/CompletableFuture;");
@@ -109,6 +124,10 @@ public final class TextureRegistrationOwnershipProbe {
         Manager manager = provider ? new Manager() : (Manager) loader.loadClass(managerName.replace('/', '.')).getConstructor().newInstance();
         client = new Client(manager);
         if (!provider) creationHook = loader.loadClass((SELF + "$LinkedCreation").replace('/', '.')).getConstructor().newInstance();
+        if (provider && args.length == 0) {
+            kelvinHandle = loader.loadClass((SELF + "$LinkedKelvin").replace('/', '.')).getConstructor().newInstance();
+            verifyKelvin(registry, manager);
+        }
         List<String> modes = args.length == 0 ? List.of("normal", "retired-before-io", "retired-before-client", "foreign")
                 : List.of("retired-before-client");
         if (!provider) {
@@ -223,6 +242,49 @@ public final class TextureRegistrationOwnershipProbe {
         check(calls == 1, "one native texture creation point");
     }
 
+    private static void verifyKelvin(Class<?> registry, Manager manager) throws Exception {
+        for (String mode : List.of("normal", "foreign", "retired", "failed", "replaced", "parse-error", "rejected", "early")) {
+            kelvin = mode;
+            kelvinResources = null;
+            Projection.published = null;
+            int registrations = manager.registrations;
+            Object owner = registry.getConstructor().newInstance();
+            Object skin = registry.getMethod("registerSkin", String.class, byte[].class).invoke(owner, "b".repeat(64), png());
+            String path = (String) skin.getClass().getMethod("location").invoke(skin);
+            Id id = new Id(path);
+            drain(IO);
+            Image image = images.get(images.size() - 1);
+            if (mode.equals("early")) check(!NativePlayerSkinLifecycle.isReady(path) && Projection.published == null,
+                    "completed upload must await client confirmation before publishing");
+            if (!mode.equals("rejected")) check(!CLIENT.isEmpty(), "Kelvin queues the replacement callback");
+            if (mode.equals("retired")) registry.getMethod("close").invoke(owner);
+            drain(CLIENT);
+            Object installed = manager.byPath.get(id);
+            if (mode.equals("normal") || mode.equals("foreign") || mode.equals("early")) {
+                check(installed instanceof External external && external.handle == kelvinHandle
+                        && NativePlayerSkinLifecycle.isReady(path), "selected skin resolves the installed Kelvin handle");
+                check(Projection.published == installed && path.equals(Projection.path) && Projection.pixels == image.original,
+                        "Kelvin must publish original pixels for the exact registered provider");
+                if (mode.equals("foreign")) manager.registerProvider(id, new External(new Resources()));
+            } else {
+                check(Projection.published == null, "no publication on rejected Kelvin callback");
+                if (mode.equals("retired")) check(manager.registrations == registrations && kelvinResources == null,
+                        "retired Kelvin task must not allocate or register");
+                else check(!NativePlayerSkinLifecycle.isReady(path), "failed Kelvin registration cannot become ready");
+            }
+            Object replacement = mode.equals("foreign") || mode.equals("replaced") ? manager.byPath.get(id) : null;
+            registry.getMethod("close").invoke(owner);
+            registry.getMethod("close").invoke(owner);
+            check(manager.byPath.get(id) == replacement, "Kelvin cleanup removes only the owned mapping");
+            if (replacement != null) check(((External) replacement).resources.closes == 0, "replacement resources survive");
+            check(image.closes == 1 && (kelvinResources == null || kelvinResources.closes == 1), "Kelvin image and resources close once");
+            check(IO.isEmpty() && CLIENT.isEmpty() && NativePlayerSkinLifecycle.registration(path).isEmpty(), "Kelvin settles");
+            manager.byPath.remove(id);
+            System.out.println("Kelvin texture registration " + mode + " PASS");
+        }
+        kelvin = null;
+    }
+
     private static byte[] png() throws Exception {
         var out = new java.io.ByteArrayOutputStream();
         javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(64, 64, java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", out);
@@ -275,7 +337,7 @@ public final class TextureRegistrationOwnershipProbe {
     }
     private static void merge(ClassNode target, ClassNode mixin, Map<String, String> names) {
         names.put(mixin.name, target.name);
-        mixin.fields.stream().filter(field -> !field.name.equals("textureManager") && !field.name.equals("byPath")).forEach(target.fields::add);
+        mixin.fields.stream().filter(field -> !Set.of("textureManager", "byPath", "mainThreadExecutor").contains(field.name)).forEach(target.fields::add);
         mixin.methods.stream().filter(method -> !method.name.equals("<init>")).forEach(target.methods::add);
         target.interfaces.addAll(mixin.interfaces);
     }
@@ -306,7 +368,8 @@ public final class TextureRegistrationOwnershipProbe {
         public static Image read(InputStream input) { return new Image(); }
         public int getWidth() { return 64; } public int getHeight() { return 64; }
         public int getPixel(int x, int y) { return 0; } public void setPixelABGR(int x, int y, int value) { }
-        public int[] nclskins$takeUnmodifiedSkinPixels() { return null; } public void nclskins$rememberUnmodifiedSkinPixels(int[] pixels) { }
+        final int[] original = new int[64 * 64];
+        public int[] nclskins$takeUnmodifiedSkinPixels() { return original; } public void nclskins$rememberUnmodifiedSkinPixels(int[] pixels) { }
         public void close() { closes++; }
     }
     public static class Texture implements AutoCloseable { public int closes; public void close() { closes++; } }
@@ -334,7 +397,15 @@ public final class TextureRegistrationOwnershipProbe {
         public void close() { closes++; }
     }
     public interface Provider<A, B> { }
-    public static class External implements Provider<Object, Object> { public final Resources resources; public External(Resources resources) { this.resources = resources; } }
+    public interface Handle { }
+    public interface ExternalAccess { Handle ncl$getHandle(); }
+    public static class External implements Provider<Object, Object>, ExternalAccess {
+        public final Resources resources;
+        final Handle handle;
+        public External(Resources resources) { this(resources, null); }
+        External(Resources resources, Handle handle) { this.resources = resources; this.handle = handle; }
+        public Handle ncl$getHandle() { return handle; }
+    }
     public interface EntryAccess { Provider<?, ?> ncl$getProvider(); }
     public record Entry(Provider<?, ?> ncl$getProvider) implements EntryAccess { }
     public interface ManagerAccess { Map<?, ?> ncl$getEntries(); }
@@ -361,11 +432,43 @@ public final class TextureRegistrationOwnershipProbe {
     }
     public static class Downloader implements AutoCloseable {
         public final Manager textureManager;
-        private final Executor executor;
+        public final Executor mainThreadExecutor;
         private final Map<Id, Resources> owned = new HashMap<>();
-        public Downloader(Proxy proxy, Manager manager, Executor executor) { textureManager = manager; this.executor = executor; }
+        public Downloader(Proxy proxy, Manager manager, Executor executor) { textureManager = manager; this.mainThreadExecutor = executor; }
         public CompletableFuture<Asset> downloadAndRegisterSkin(Id id, Path path, String sentinel, boolean legacy) {
+            Executor executor = mainThreadExecutor;
             CompletableFuture<Asset> ready = new CompletableFuture<>();
+            if (kelvin != null) {
+                IO.add(() -> {
+                    Image image = new Image();
+                    Asset asset = new Downloaded(id);
+                    Executor upload = kelvin.equals("early") ? Runnable::run : kelvin.equals("rejected")
+                            ? task -> { throw new RejectedExecutionException(); } : executor;
+                    Operation<CompletableFuture<Asset>> replace = args -> CompletableFuture.supplyAsync(() -> {
+                        if (kelvin.equals("parse-error")) throw new IllegalStateException("fixture parse rejected");
+                        Operation<Resources> create = inputs -> kelvinResources = new Resources();
+                        Supplier<String> label = id::toString;
+                        Resources resources = (Resources) invoke(kelvinHandle, "ncl$uploadSkin",
+                                new Object[]{label, image, create}, create);
+                        if (kelvin.equals("failed")) throw new IllegalStateException("fixture provider rejected");
+                        textureManager.registerProvider(id, new External(resources, (Handle) kelvinHandle));
+                        if (kelvin.equals("replaced")) textureManager.registerProvider(id, new External(new Resources()));
+                        return asset;
+                    }, upload);
+                    CompletableFuture<?> future;
+                    try {
+                        future = (CompletableFuture<?>) invoke(this, "ncl$trackFeatureImage", new Object[]{asset, image, replace}, replace);
+                    } catch (RejectedExecutionException rejected) {
+                        ready.completeExceptionally(rejected);
+                        return;
+                    }
+                    future.whenComplete((value, failure) -> {
+                        if (failure == null) ready.complete((Asset) value);
+                        else ready.completeExceptionally(failure);
+                    });
+                });
+                return ready;
+            }
             if (!provider) {
                 IO.add(() -> {
                     Image image = new Image();
@@ -391,22 +494,29 @@ public final class TextureRegistrationOwnershipProbe {
                 });
                 return ready;
             }
-            IO.add(() -> { Image image = new Image(); executor.execute(() -> {
-                try {
-                    Asset asset = new Downloaded(id);
-                        Operation<Asset> body = args -> {
-                            Resources resource = Resources.from2dImage(() -> "fixture", image);
-                            External external = new External(resource); Holder<Provider<?, ?>> ref = new Holder<>();
-                            Operation<Void> register = ignored -> { textureManager.registerProvider(id, external); return null; };
-                            invoke(this, "ncl$registerSkinProvider", new Object[]{textureManager, id, external, register, ref}, register);
-                            owned.put(id, resource); image.close();
-                            invoke(this, "ncl$rememberOwnedProvider", new Object[]{asset, image, ref}, ignored -> asset);
-                            return asset;
-                        };
-                        ready.complete((Asset) invoke(this, "ncl$admitOwnedImage", new Object[]{image, asset, body}, body));
-
-                } catch (Throwable failure) { ready.completeExceptionally(failure); }
-            }); });
+            IO.add(() -> {
+                Image image = new Image();
+                Asset asset = new Downloaded(id);
+                Operation<Asset> body = args -> {
+                    Resources resource = Resources.from2dImage(() -> "fixture", image);
+                    External external = new External(resource);
+                    Holder<Provider<?, ?>> ref = new Holder<>();
+                    Operation<Void> register = ignored -> { textureManager.registerProvider(id, external); return null; };
+                    invoke(this, "ncl$registerSkinProvider", new Object[]{textureManager, id, external, register, ref}, register);
+                    owned.put(id, resource);
+                    image.close();
+                    invoke(this, "ncl$rememberOwnedProvider", new Object[]{asset, image, ref}, ignored -> asset);
+                    return asset;
+                };
+                Operation<CompletableFuture<Asset>> vanilla = args -> CompletableFuture.supplyAsync(() ->
+                        (Asset) invoke(this, "ncl$admitOwnedImage", new Object[]{image, asset, body}, body), executor);
+                CompletableFuture<?> future = (CompletableFuture<?>) invoke(this, "ncl$trackFeatureImage",
+                        new Object[]{asset, image, vanilla}, vanilla);
+                future.whenComplete((value, failure) -> {
+                    if (failure == null) ready.complete((Asset) value);
+                    else ready.completeExceptionally(failure);
+                });
+            });
             return ready;
         }
         public void close() {
@@ -417,5 +527,14 @@ public final class TextureRegistrationOwnershipProbe {
             });
         }
     }
-    public static class Projection { public static void skinTextureReady(String path, int[] pixels, Object owner) { } }
+    public static class Projection {
+        static String path;
+        static int[] pixels;
+        static Object published;
+        public static void skinTextureReady(String location, int[] argb, Object owner) {
+            path = location;
+            pixels = argb;
+            published = owner;
+        }
+    }
 }
