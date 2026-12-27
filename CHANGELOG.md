@@ -1,3 +1,11 @@
+## 1.3.5
+
+### Added
+
+- **Two skins and four capes in the built-in resource pack**
+    - The new `Ice Hotel Community Challenge` skin collection includes Frostbite Swimmer and Frostbite Tourist
+    - The `Minecraft Events and Promotions` cape collection now includes four capes from Snowball Showdown: Pounce, Winter Wings, Cold Shoulder, and Avalanche
+
 ## 1.3.4
 
 ### Fixed

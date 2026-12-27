@@ -355,7 +355,7 @@ final class LocalizationVerifierTest {
                 'compat/resources/mojang-collections/src/main/resources/resourcepacks/' +
                         'mojang_collections/assets/nclskins/lang')
         Set<String> expected = LocalizationVerifier.collectionKeys(repository)
-        assertEquals(180, expected.size())
+        assertEquals(193, expected.size())
         LocalizationVerifier.sourceLocales(catalog).each { String locale ->
             Set<String> actual = CatalogTools.loadJson(
                     new File(directory, "${locale}.json")).keySet() as Set
@@ -410,12 +410,12 @@ final class LocalizationVerifierTest {
         Map provenance = new JsonSlurper().parse(
                 new File(repository, 'gradle/asset-provenance/mojang-capes.json')) as Map
 
-        assertEquals(15, collections.size())
+        assertEquals(16, collections.size())
         assertEquals([
                 'mojang_minecon_earth_2017', 'mojang_builders_and_biomes',
                 'mojang_striding_hero', 'mojang_the_garden_awakens',
                 'mojang_chase_the_skies', 'mojang_the_copper_age',
-                'mojang_mounts_of_mayhem', 'mojang_tiny_takeover',
+                'mojang_mounts_of_mayhem', 'mojang_tiny_takeover', 'mojang_ice_hotel',
                 'mojang_chaos_cubed', 'mojang_account_ownership',
                 'mojang_account_events', 'mojang_global_events', 'mojang_the_camp_out',
                 'mojang_minecraft_dungeons', 'mojang_minecraft_dungeons_ii'
@@ -423,10 +423,10 @@ final class LocalizationVerifierTest {
         assertFalse(new File(pack, 'assets/nclskins/collections.json').exists())
         assertEquals(false, provenance.releaseApproved)
         assertNull(provenance.approvedAssetSetSha256)
-        assertEquals(32, provenance.entries.size())
+        assertEquals(36, provenance.entries.size())
         assertEquals([
                 mojang_account_ownership: 4,
-                mojang_account_events: 25,
+                mojang_account_events: 29,
                 mojang_global_events: 3
         ], provenance.entries.countBy { it.collectionId })
         assertTrue(provenance.entries.every { it.owner == 'Mojang Studios' })
@@ -455,7 +455,7 @@ final class LocalizationVerifierTest {
             assertTrue(notice.contains("textures/entity/cape/${entry.capeId}.png"))
             assertTrue(notice.contains(entry.sha256.toString()))
         }
-        assertEquals(15, Files.walk(pack.toPath()).withCloseable { stream ->
+        assertEquals(16, Files.walk(pack.toPath()).withCloseable { stream ->
             stream.filter { it.fileName.toString() == 'notice-mojang.md' }.count()
         })
         assertFalse(new File(pack, 'assets/nclskins/cape-provenance.json').exists())

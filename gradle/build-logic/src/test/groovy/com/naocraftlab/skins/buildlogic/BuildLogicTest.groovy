@@ -122,11 +122,12 @@ public final class TmpProbe {
     }
 
     @Test
-    void rootCleanOwnsOnlyTheRootBuildDirectory() {
+    void rootCleanIncludesNestedBuildOutputs() {
         String build = new File(repository, 'build.gradle').text
         String properties = new File(repository, 'gradle.properties').text
         assertTrue(build.contains("tasks.register('clean', Delete)"))
         assertTrue(build.contains('delete layout.buildDirectory'))
+        assertTrue(build.contains('TargetCleanOutputs.find(rootDir.toPath())'))
         assertTrue(properties.contains('org.gradle.configuration-cache=false'))
     }
 

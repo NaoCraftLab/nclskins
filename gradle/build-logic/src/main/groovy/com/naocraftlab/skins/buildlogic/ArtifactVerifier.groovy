@@ -819,8 +819,8 @@ final class ArtifactVerifier {
                     collections.toPath().relativize(path).getName(1).toString()) }
         }
         Map provenance = new JsonSlurper().parse(provenanceFile) as Map
-        if (collectionIds.size() != 15) {
-            errors.add("${target.id}: Mojang resource paths must define 15 unique collections")
+        if (collectionIds.size() != 16) {
+            errors.add("${target.id}: Mojang resource paths must define 16 unique collections")
         }
         Map<String, String> campOutHashes = [
                 'assets/mojang_the_camp_out/textures/entity/player/slim/big_foot.png':
