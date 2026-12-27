@@ -4,7 +4,7 @@
 
 **Full overview (English, German, Russian, and Ukrainian dubbing)**
 
-[![Full NCL Skins overview](https://img.youtube.com/vi/NwiXHtG04e4/maxresdefault.jpg)](https://www.youtube.com/watch?v=NwiXHtG04e4)
+<iframe src="https://www.youtube.com/embed/NwiXHtG04e4" width="560" height="315" title="Full NCL Skins overview" allowfullscreen></iframe>
 
 NCL Skins Plugin is the server companion for the NCL Skins client mod, letting other players see appearance changes without reconnecting. It supports official Minecraft skin and cape updates, as well as changes from other providers used by the player, including OptiFine and SkinMC, even when their Minecraft profile has not changed.
 
