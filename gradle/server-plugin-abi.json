@@ -74,7 +74,12 @@
       "id": "paper-authlib7",
       "adapterSource": "server-plugin-adapters/paper-authlib7/src/main/java/com/naocraftlab/skins/server/plugin/adapter/paper/authlib7/PaperAuthlib7NativeAdapter.java",
       "versions": ["1.21.11", "26.1.1", "26.1.2"],
-      "families": ["paper", "purpur", "folia"],
+      "familiesByVersion": {
+        "1.21.11": ["paper", "purpur", "folia", "canvas"],
+        "26.1.1": ["paper"],
+        "26.1.2": ["paper", "purpur", "folia", "canvas"]
+      },
+      "families": ["paper", "purpur", "folia", "canvas"],
       "authlibFamily": "authlib-v7",
       "profileModel": "immutable-replacement",
       "artifactPolicy": "inspect-when-materialized",
@@ -99,7 +104,7 @@
       "id": "paper-authlib9",
       "adapterSource": "server-plugin-adapters/paper-authlib9/src/main/java/com/naocraftlab/skins/server/plugin/adapter/paper/authlib9/PaperAuthlib9NativeAdapter.java",
       "versions": ["26.2"],
-      "families": ["paper", "purpur", "folia"],
+      "families": ["paper", "purpur", "folia", "canvas"],
       "authlibFamily": "authlib-v9",
       "profileModel": "immutable-replacement",
       "artifactPolicy": "inspect-when-materialized",
@@ -125,13 +130,19 @@
       "adapterSource": "server-plugin-adapters/paper-authlib10/src/main/java/com/naocraftlab/skins/server/plugin/adapter/paper/authlib10/PaperAuthlib10NativeAdapter.java",
       "versions": [
         "26.3",
-        "26.4"
+        "26.4",
+        "26.4.1"
       ],
-      "familiesByVersion": {"26.4": ["paper", "purpur"]},
+      "familiesByVersion": {
+        "26.3": ["paper", "purpur", "folia", "canvas"],
+        "26.4": ["paper", "purpur", "canvas"],
+        "26.4.1": ["paper", "purpur", "canvas"]
+      },
       "families": [
         "paper",
         "purpur",
-        "folia"
+        "folia",
+        "canvas"
       ],
       "authlibFamily": "authlib-v10",
       "profileModel": "immutable-replacement",

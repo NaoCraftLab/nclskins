@@ -1,3 +1,16 @@
+## 1.2.0.5
+
+Happy New Year! 🥳
+
+### Added
+
+- **Minecraft 26.4 and 26.4.1**
+    - Support Minecraft 26.4.1 on Paper and Purpur, both standalone and behind Velocity
+    - Add Canvas support on Minecraft 26.4 and 26.4.1, both standalone and behind Velocity
+- **Canvas support on earlier Minecraft versions**
+    - Refresh skins and capes without reconnecting on Canvas for Minecraft 1.21.11, 26.1.2, 26.2, and 26.3
+    - Works on standalone Canvas servers and on networks using Velocity or BungeeCord with BungeeGuard on those four versions
+
 ## 1.2.0.4
 
 ### Added

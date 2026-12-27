@@ -1,5 +1,7 @@
 ## 1.3.5
 
+Happy New Year! 🥳
+
 ### Added
 
 - **Two skins and four capes in the built-in resource pack**

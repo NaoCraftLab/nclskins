@@ -34,10 +34,15 @@ final class BukkitAdapterCatalog {
         registerPaperFamily(registrations, "26.1.2", PaperAuthlib7NativeAdapter::new);
         registerPaperFamily(registrations, "26.2", PaperAuthlib9NativeAdapter::new);
         registerPaperFamily(registrations, "26.3", PaperAuthlib10NativeAdapter::new);
-        register(registrations, "26.4", ServerRuntimeIdentity.Family.PAPER,
-                PaperAuthlib10NativeAdapter::new);
-        register(registrations, "26.4", ServerRuntimeIdentity.Family.PURPUR,
-                PaperAuthlib10NativeAdapter::new);
+        register(registrations, "1.21.11", ServerRuntimeIdentity.Family.CANVAS, PaperAuthlib7NativeAdapter::new);
+        register(registrations, "26.1.2", ServerRuntimeIdentity.Family.CANVAS, PaperAuthlib7NativeAdapter::new);
+        register(registrations, "26.2", ServerRuntimeIdentity.Family.CANVAS, PaperAuthlib9NativeAdapter::new);
+        register(registrations, "26.3", ServerRuntimeIdentity.Family.CANVAS, PaperAuthlib10NativeAdapter::new);
+        for (String version : new String[]{"26.4", "26.4.1"}) {
+            register(registrations, version, ServerRuntimeIdentity.Family.PAPER, PaperAuthlib10NativeAdapter::new);
+            register(registrations, version, ServerRuntimeIdentity.Family.PURPUR, PaperAuthlib10NativeAdapter::new);
+            register(registrations, version, ServerRuntimeIdentity.Family.CANVAS, PaperAuthlib10NativeAdapter::new);
+        }
         return new ExactAdapterSelector<>(registrations);
     }
 
@@ -60,7 +65,7 @@ final class BukkitAdapterCatalog {
         ServerRuntimeIdentity identity = new ServerRuntimeIdentity(
                 version,
                 family,
-                family == ServerRuntimeIdentity.Family.FOLIA
+                family == ServerRuntimeIdentity.Family.FOLIA || family == ServerRuntimeIdentity.Family.CANVAS
                         ? ServerRuntimeIdentity.ThreadingModel.REGIONIZED
                         : ServerRuntimeIdentity.ThreadingModel.CLASSIC);
         registrations.put(identity, () -> factory.apply(identity));

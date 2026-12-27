@@ -16,7 +16,7 @@ class MinimumStackTest {
                 'fabric-26.1': ['0.18.4', '0.144.0+26.1'], 'neoforge-26.1': ['26.1.0.1-beta', null],
                 'fabric-26.2': ['0.19.2', '0.152.1+26.2'], 'neoforge-26.2': ['26.2.0.0-beta', null],
                 'fabric-26.3': ['0.19.3', '0.160.5+26.3'], 'neoforge-26.3': ['26.3.0.0-beta', null],
-                'fabric-26.4': ['0.20.0', '0.168.1+26.4'], 'neoforge-26.4': ['26.4.0.0-beta', null]]
+                'fabric-26.4': ['0.20.1', '0.169.3+26.4'], 'neoforge-26.4': ['26.4.0.19-beta', null]]
         pins.each { id, expected ->
             def loader = CatalogTools.selectTarget(catalog, id).loader
             assertEquals(expected, [loader.version, loader.apiVersion], id)
@@ -53,14 +53,23 @@ class MinimumStackTest {
         assertEquals(['26.1.0.1-beta', '26.1.1.0-beta', '26.1.2.0-beta'],
                 CatalogTools.targetRuntimeSpecs(CatalogTools.selectTarget(catalog, 'neoforge-26.1'))*.loaderVersion)
         def family = CatalogTools.targetRuntimeSpecs(CatalogTools.selectTarget(catalog, 'fabric-26.4'))
-        assertEquals(['0.168.1+26.4', '0.169.3+26.4.1'], family*.apiVersion)
-        assertTrue(family.last().standalone)
+        assertEquals(['0.169.3+26.4', '0.169.5+26.4.1'], family*.apiVersion)
+        assertEquals(['22.0.0-rc.1', '22.0.0-rc.2'], family*.modMenuVersion)
+        assertFalse(family.last().developmentOnly)
+        assertEquals(['26.4.0.19-beta', '26.4.1.0-beta'],
+                CatalogTools.targetRuntimeSpecs(CatalogTools.selectTarget(catalog, 'neoforge-26.4'))*.loaderVersion)
+        Map fabric = CatalogTools.selectTarget(catalog, 'fabric-26.4')
+        Map fabricMeta = new JsonSlurper().parseText(MetadataRenderer.fabric(catalog, fabric, '1.3.5'))
+        assertEquals('>=0.20.0', fabricMeta.depends.fabricloader)
+        assertEquals('>=0.168.1+26.4', fabricMeta.depends['fabric-api'])
+        Map neo = CatalogTools.selectTarget(catalog, 'neoforge-26.4')
+        assertTrue(MetadataRenderer.neoforge(catalog, neo, '1.3.5').contains('versionRange="[26.4.0.0-beta,)"'))
         catalog.targets.each { target ->
             if (target.loader.id == 'fabric') {
                 def meta = new JsonSlurper().parseText(MetadataRenderer.fabric(catalog, target, '1.4.0'))
                 assertEquals(['fabricloader', 'fabric-api', 'minecraft', 'java'] as Set, meta.depends.keySet())
-                assertEquals('>=' + target.loader.version, meta.depends.fabricloader)
-                assertEquals('>=' + target.loader.apiVersion, meta.depends['fabric-api'])
+                assertEquals(target.loader.predicate, meta.depends.fabricloader)
+                assertEquals(target.loader.apiPredicate, meta.depends['fabric-api'])
                 assertFalse(meta.suggests.containsKey('fancymenu'))
                 assertEquals('*', meta.suggests.cpm)
                 assertEquals('>=3.36.0.3', meta.suggests['sqlite-jdbc'])
@@ -68,10 +77,21 @@ class MinimumStackTest {
             } else {
                 String toml = target.loader.id == 'forge' ? MetadataRenderer.forge(catalog, target, '1.4.0') :
                         MetadataRenderer.neoforge(catalog, target, '1.4.0')
-                assertTrue(toml.contains('versionRange="[' + target.loader.version + ',)"'))
+                assertTrue(toml.contains('versionRange="' + target.loader.predicate + '"'))
                 assertEquals(target.loader.id == 'forge', toml.contains('modId="fancymenu"'))
                 assertTrue(toml.readLines().findAll { it.startsWith('versionRange=') }.every { it.endsWith(',)"') })
             }
+        }
+    }
+
+    @Test void explicitDescriptorFloorCannotExceedTheBuildOrChangeItsGameFamily() {
+        Map fabric = CatalogTools.selectTarget(catalog, 'fabric-26.4')
+        assertFalse(CatalogTools.validLoaderDeclaration('fabric', fabric.loader + [minimumVersion: '0.21.0']))
+        assertFalse(CatalogTools.validFabricApi(fabric.loader + [minimumApiVersion: '0.169.0+26.3',
+                apiPredicate: '>=0.169.0+26.3'], '26.4'))
+        Map neo = CatalogTools.selectTarget(catalog, 'neoforge-26.4')
+        ['26.4.0.35-beta', '26.4.1.0-beta'].each { invalid ->
+            assertFalse(CatalogTools.validLoaderDeclaration('neoforge', neo.loader + [minimumVersion: invalid]))
         }
     }
 }

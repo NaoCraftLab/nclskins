@@ -137,7 +137,8 @@ final class LaunchClasspath {
                 verifyMixinExtras(label, versions.mixinextras, minima)
                 expected.mixinextras = [target.loader.mixinExtrasVersion]
             }
-            if (client || runtime.standalone) expected.modmenu = runtime.standalone ? [] : [target.loader.modMenuVersion]
+            if (client || runtime.standalone) expected.modmenu = runtime.standalone ? [] :
+                    [runtime.modMenuVersion ?: target.loader.modMenuVersion]
         }
         expected.each { id, values ->
             if ((versions.get(id) ?: []) != values) {
@@ -148,7 +149,8 @@ final class LaunchClasspath {
             throw new IllegalStateException("${label}: wrong SQLite JDBC class provider")
         }
         if (providers[CONFIG].size() != (yacl ? 1 : 0)) throw new IllegalStateException("${label}: wrong YACL class provider")
-        if (yacl && !harness && CatalogTools.yaclClientRunOnly(target) && providers[CONFIG] != [patchedYacl?.canonicalFile]) {
+        if (yacl && (patchedYacl != null || (!harness && CatalogTools.yaclClientRunOnly(target))) &&
+                providers[CONFIG] != [patchedYacl?.canonicalFile]) {
             throw new IllegalStateException("${label}: expected the adapted YACL artifact")
         }
         if (fabric && client) {

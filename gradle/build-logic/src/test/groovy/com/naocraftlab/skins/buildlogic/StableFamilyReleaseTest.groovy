@@ -18,12 +18,44 @@ class StableFamilyReleaseTest {
     }
 
     @Test
-    void betaOfModStillTargetsFinalGame() {
+    void deepFreezeReleasesTargetBothFinalGames() {
         Map fabric = CatalogTools.selectTarget(catalog, 'fabric-26.4')
-        assertEquals(['26.4'], AssembleReleaseTask.publicationGameVersions(fabric, '1.4.0-beta.6'))
+        ['fabric', 'neoforge'].each { loader ->
+            Map family = CatalogTools.selectTarget(catalog, loader + '-26.4')
+            List games = ['26.4', '26.4.1']
+            assertEquals(games, AssembleReleaseTask.publicationGameVersions(family, '1.3.5'))
+            assertEquals(games, UpdateCatalogSite.nativeRuntimeVersions(family))
+            assertEquals(games, CatalogTools.targetRuntimeSpecs(family)*.minecraftVersion)
+            assertEquals(3, IdeaRunConfigurations.orderedConfigurationNames(catalog).count {
+                it.startsWith("26.4.1:${loader}:")
+            })
+        }
         assertEquals('26.4', CatalogTools.minecraftCompileVersion(fabric))
         assertEquals('>=26.4', fabric.minecraft.predicate)
         assertFalse(fabric.development.containsKey('runMinecraftVersion'))
+        Map manifest = [platforms: catalog.mod.platforms, releaseNotes: [text: 'Fixture']]
+        List<Map> components = modPlan('1.3.5').components.findAll { it.minecraftVersion == '26.4' }
+        assertEquals(['fabric-26.4', 'neoforge-26.4'], components*.id)
+        components.each { component ->
+            assertEquals(['26.4', '26.4.1'], PublicationSupport.modrinthMetadata(manifest, component).game_versions)
+            assertEquals(['26.4', '26.4.1'],
+                    PublicationSupport.curseForgeMetadata(manifest, component).gameVersionNames.take(2))
+        }
+    }
+
+    @Test
+    void historicalDeepFreezeReleasesRetainTheirOriginalMinecraftTags() {
+        ['1.3.2', '1.3.3', '1.3.4', '1.4.0-beta.4', '1.4.0-beta.5', '1.4.0-beta.6'].each { version ->
+            List<Map> components = modPlan(version, version.contains('-beta.') ? 'beta' : 'release')
+                    .components.findAll { it.minecraftVersion == '26.4' }
+            assertEquals(['fabric-26.4', 'neoforge-26.4'], components*.id)
+            components.each { component ->
+                assertEquals(['26.4'], component.gameVersions, version)
+                Map manifest = [platforms: catalog.mod.platforms, releaseNotes: [text: 'Fixture']]
+                assertEquals(['26.4'], PublicationSupport.modrinthMetadata(manifest, component).game_versions)
+                assertFalse(PublicationSupport.curseForgeMetadata(manifest, component).gameVersionNames.contains('26.4.1'))
+            }
+        }
     }
 
     @Test

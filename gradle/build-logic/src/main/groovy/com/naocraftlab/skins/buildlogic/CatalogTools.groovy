@@ -233,7 +233,7 @@ final class CatalogTools {
                 (minecraftCompileVersion(target) == '26.4' || (target.releaseEligible == false &&
                         minecraftExperimentalRuntimeVersion('26.4', minecraftCompileVersion(target)) != null))
         boolean neoForge = target.id == 'neoforge-26.4' && target.loader?.id == 'neoforge' &&
-                minecraftCompileVersion(target) == '26.4' && target.loader.version == '26.4.0.0-beta' &&
+                minecraftCompileVersion(target) == '26.4' && target.loader.version ==~ /26\.4\.0\.\d+-beta/ &&
                 raw instanceof Map && raw.keySet() == COMPILE_REFERENCE_MODS
         if (!(raw instanceof Map) || !raw || !(fabric || neoForge) ||
                 !(fabric ? FABRIC_REFERENCE_MODS : COMPILE_REFERENCE_MODS).containsAll(raw.keySet())) {
@@ -381,7 +381,7 @@ final class CatalogTools {
                 ((profiles.loaders as Map)?.keySet() as Set) !=
                         ['fabric', 'forge', 'neoforge'] as Set ||
                 ((profiles.serverKernels as Map)?.keySet() as Set) !=
-                        ['craftbukkit', 'spigot', 'paper', 'purpur', 'folia'] as Set ||
+                        ['craftbukkit', 'spigot', 'paper', 'purpur', 'folia', 'canvas'] as Set ||
                 ((profiles.proxies as Map)?.keySet() as Set) !=
                         ['velocity', 'bungeecord'] as Set ||
                 profiles.values().any { !(it instanceof Map) ||
@@ -1060,12 +1060,12 @@ final class CatalogTools {
                 errors.add("${target.id}: invalid loader declaration")
             }
             if (loader == 'fabric') {
-                if (!(loaderDeclaration.version ==~ /[0-9]+\.[0-9]+\.[0-9]+/) || loaderDeclaration.predicate != ">=${loaderDeclaration.version}") errors.add("${target.id}: Fabric Loader must use a semantic version and an identical lower-only predicate")
-                if (!validFabricApi(loaderDeclaration, minecraft)) errors.add("${target.id}: Fabric API version and lower-only predicate must be explicit and identical")
+                if (!(loaderDeclaration.version ==~ /[0-9]+\.[0-9]+\.[0-9]+/) || loaderDeclaration.predicate != ">=${loaderDeclaration.minimumVersion ?: loaderDeclaration.version}") errors.add("${target.id}: Fabric Loader must use an exact version and its declared lower-only floor")
+                if (!validFabricApi(loaderDeclaration, minecraft)) errors.add("${target.id}: Fabric API version and lower-only floor must match the game family")
                 if (!(loaderDeclaration.modMenuVersion instanceof String) || !(loaderDeclaration.modMenuVersion ==~ /[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?/)) errors.add("${target.id}: Fabric Mod Menu version must be explicit")
             } else {
                 if (loaderDeclaration.apiVersion != null || loaderDeclaration.apiPredicate != null || loaderDeclaration.modMenuVersion != null) errors.add("${target.id}: non-Fabric target must not declare Fabric API or Mod Menu")
-                if (loaderDeclaration.predicate != "[${loaderDeclaration.version},)") errors.add("${target.id}: loader predicate must contain only the build-version lower bound")
+                if (loaderDeclaration.predicate != "[${loaderDeclaration.minimumVersion ?: loaderDeclaration.version},)") errors.add("${target.id}: loader predicate must contain only the declared lower bound")
             }
             if (compileVersion == null && loader in LoaderBackend.ids() &&
                     minecraftDeclaration.predicate != LoaderBackend.require(loader)
@@ -1231,12 +1231,13 @@ final class CatalogTools {
         Map expectedCompatibility = [
                 '1.20.1' : ['craftbukkit', 'spigot', 'paper', 'purpur', 'folia'],
                 '1.21.1' : ['paper', 'purpur'],
-                '1.21.11': ['paper', 'purpur', 'folia'],
+                '1.21.11': ['paper', 'purpur', 'folia', 'canvas'],
                 '26.1.1' : ['paper'],
-                '26.1.2' : ['paper', 'purpur', 'folia'],
-                '26.2'   : ['paper', 'purpur', 'folia'],
-                '26.3'   : ['paper', 'purpur', 'folia'],
-                '26.4'   : ['paper', 'purpur']
+                '26.1.2' : ['paper', 'purpur', 'folia', 'canvas'],
+                '26.2'   : ['paper', 'purpur', 'folia', 'canvas'],
+                '26.3'   : ['paper', 'purpur', 'folia', 'canvas'],
+                '26.4'   : ['paper', 'purpur', 'canvas'],
+                '26.4.1' : ['paper', 'purpur', 'canvas']
         ]
         if (plugin.compatibility != expectedCompatibility ||
                 plugin.excluded != ['waterfall', 'sponge', 'geyser']) {
@@ -1296,15 +1297,15 @@ final class CatalogTools {
                 'id', 'platform', 'version', 'build', 'channel', 'url', 'sha256', 'javaRelease'
         ] as Set
         Set runtimeIds = [] as Set
-        if (runtimes.size() != 26 || runtimes.size() != rawRuntimes.size()) {
-            errors.add('serverPluginRuntimes must contain exactly 26 entries')
+        if (runtimes.size() != 34 || runtimes.size() != rawRuntimes.size()) {
+            errors.add('serverPluginRuntimes must contain exactly 34 entries')
         }
         runtimes.each { Map runtime ->
             if ((runtime.keySet() as Set) != runtimeKeys ||
                     !(runtime.id ==~ /[a-z0-9][a-z0-9.-]*/) ||
                     !runtimeIds.add(runtime.id) ||
                     !(runtime.platform in [
-                            'paper', 'purpur', 'folia', 'velocity', 'bungeecord',
+                            'paper', 'purpur', 'folia', 'canvas', 'velocity', 'bungeecord',
                             'bungeeguard', 'protocollib', 'buildtools']) ||
                     !(runtime.version instanceof String) || !runtime.version ||
                     !(runtime.build instanceof String) || !runtime.build ||
@@ -1321,12 +1322,12 @@ final class CatalogTools {
         }
         Set expectedBackendRuntimeIds = [] as Set
         expectedCompatibility.each { String minecraft, List<String> kernels ->
-            kernels.findAll { it in ['paper', 'purpur', 'folia'] }.each { String kernel ->
+            kernels.findAll { it in ['paper', 'purpur', 'folia', 'canvas'] }.each { String kernel ->
                 expectedBackendRuntimeIds.add("${kernel}-${minecraft}".toString())
             }
         }
         if (!runtimeIds.containsAll(expectedBackendRuntimeIds + [
-                'velocity-4.2.0-30', 'bungeecord-2096', 'velocity-4.3.2-snapshot-54',
+                'velocity-4.2.0-30', 'bungeecord-2096', 'velocity-4.4.1-1',
                 'bungeeguard-1.4.0',
                 'protocollib-5.4.0', 'buildtools-200'] as Set) ||
                 runtimes.find { it.id == 'paper-26.1.1' }?.channel != 'ALPHA' ||
@@ -1350,7 +1351,7 @@ final class CatalogTools {
         Set<String> topologyKeys = ['id', 'minecraft', 'kernel', 'mode', 'ports', 'dependencies'] as Set
         Set<String> developmentTopologyKeys = topologyKeys +
                 ['developmentOnly', 'backendRuntime'] as Set
-        Map<String, Integer> counts = [standalone: 0, velocity: 0, bungeecord: 0]
+        Set<String> modes = ['standalone', 'velocity', 'bungeecord'] as Set
         Set topologyIds = [] as Set
         List<Integer> ports = []
         topologies.each { Map topology ->
@@ -1364,7 +1365,7 @@ final class CatalogTools {
             if (mode in ['velocity', 'bungeecord']) expectedKeys = expectedKeys + 'proxyRuntime'
             Map compatibility = developmentOnly ? expectedDevelopmentCompatibility : expectedCompatibility
             boolean promoted = !developmentOnly
-            if ((topology.keySet() as Set) != expectedKeys || !(mode in counts.keySet()) ||
+            if ((topology.keySet() as Set) != expectedKeys || !(mode in modes) ||
                     topology.id != "${minecraft}-${kernel}-${mode}" ||
                     !topologyIds.add(topology.id) || (promoted && (!compatibility.containsKey(minecraft) ||
                     !(kernel in compatibility[minecraft]))) ||
@@ -1376,7 +1377,6 @@ final class CatalogTools {
                     !runtimeIds.contains(topology.backendRuntime))) {
                 errors.add("${topology.id}: invalid development-only runtime routing")
             }
-            counts[mode] = counts[mode] + 1
             Set expectedPortKeys = mode == 'standalone'
                     ? ['server'] as Set : ['proxy', 'lobby', 'target'] as Set
             if ((topologyPorts.keySet() as Set) != expectedPortKeys ||
@@ -1388,13 +1388,14 @@ final class CatalogTools {
             if (mode == 'standalone' && dependencies != []) {
                 errors.add("${topology.id}: standalone topology must not install proxy dependencies")
             }
+            boolean deepFreeze = minecraft in ['26.4', '26.4.1']
             if (mode == 'velocity' &&
                     (kernel != 'paper' || dependencies != ['velocity'])) {
-                errors.add("${topology.id}: Velocity representative topology requires Paper")
+                errors.add("${topology.id}: invalid Velocity backend or dependency set")
             }
             if (mode in ['velocity', 'bungeecord']) {
-                Map pins = minecraft == '26.4'
-                        ? [velocity: 'velocity-4.3.2-snapshot-54']
+                Map pins = deepFreeze
+                        ? [velocity: 'velocity-4.4.1-1']
                         : [velocity: 'velocity-4.2.0-30', bungeecord: 'bungeecord-2096']
                 if (topology.proxyRuntime != pins[mode] ||
                         !runtimes.any { it.id == topology.proxyRuntime && it.platform == mode }) {
@@ -1402,12 +1403,7 @@ final class CatalogTools {
                 }
             }
             if (mode == 'bungeecord') {
-                List expectedDependencies = minecraft == '1.20.1' && kernel == 'spigot'
-                        ? ['bungeecord', 'bungeeguard', 'protocollib']
-                        : ['bungeecord', 'bungeeguard']
-                boolean representative = kernel == 'paper' ||
-                        (minecraft == '1.20.1' && kernel == 'spigot')
-                if (!representative || dependencies != expectedDependencies) {
+                if (deepFreeze || kernel != 'paper' || dependencies != ['bungeecord', 'bungeeguard']) {
                     errors.add("${topology.id}: invalid BungeeCord dependency set")
                 }
             }
@@ -1418,18 +1414,20 @@ final class CatalogTools {
                 errors.add("${topology.id}: Spigot is supported only on 1.20.1 outside Velocity")
             }
         }
-        if (topologies.size() != rawTopologies.size() || topologies.size() != 38 ||
-                counts != [standalone: 22, velocity: 8, bungeecord: 8] ||
-                !topologyIds.containsAll(['26.4-paper-standalone', '26.4-paper-velocity', '26.4-purpur-standalone'])) {
-            errors.add('serverPluginTopologies must contain 22 standalone, 8 Velocity, and 8 BungeeCord runs including all 26.4 runs')
+        Set<String> expectedTopologies = expectedCompatibility.collectMany { version, kernels ->
+            kernels.collect { kernel -> "${version}-${kernel}-standalone".toString() } +
+                    ["${version}-paper-velocity".toString()] +
+                    (version in ['26.4', '26.4.1'] ? [] : ["${version}-paper-bungeecord".toString()])
+        } as Set<String>
+        if (topologies.size() != rawTopologies.size() || topologyIds != expectedTopologies) {
+            errors.add('serverPluginTopologies must cover each standalone backend and each approved Paper proxy network')
         }
         Set<Integer> modPorts = (catalog.targets as List).collectMany { Map target ->
             targetRuntimeSpecs(target).collect { (it.serverPort as Number).intValue() }
         } as Set<Integer>
-        List<Integer> expectedPorts = (26000..26052).toList() + [26153] + (26054..26069).toList()
-        if (ports != expectedPorts || ports.toSet().size() != 70 ||
-                !ports.toSet().intersect(modPorts).isEmpty()) {
-            errors.add('server plugin ports must match the exact topology allocation, be unique, and be disjoint from mod runs')
+        if (ports.any { !(it in 1..65535) } || ports.toSet().size() != ports.size() ||
+                !ports.toSet().intersect(modPorts).isEmpty() || 25565 in (ports + modPorts)) {
+            errors.add('managed ports must be unique across server and proxy roles and must not use LAN port 25565')
         }
     }
 
@@ -1607,16 +1605,32 @@ final class CatalogTools {
     }
 
     static boolean validLoaderDeclaration(String loader, Map declaration) {
-        declaration.keySet() == ['id', 'version', 'predicate', 'apiVersion', 'apiPredicate', 'modMenuVersion',
-                                 'gsonVersion', 'mixinExtrasVersion'] as Set && loader in LoaderBackend.ids() &&
-                declaration.gsonVersion instanceof String && declaration.gsonVersion ==~ /\d+\.\d+(?:\.\d+)?/ &&
-                declaration.mixinExtrasVersion ==~ /\d+\.\d+\.\d+/ && exactLoader(loader, declaration.version) &&
-                declaration.predicate instanceof String && !declaration.predicate.isBlank()
+        Set required = ['id', 'version', 'predicate', 'apiVersion', 'apiPredicate', 'modMenuVersion',
+                        'gsonVersion', 'mixinExtrasVersion'] as Set
+        Set supported = required + (loader == 'fabric' ? ['minimumVersion', 'minimumApiVersion'] :
+                loader == 'neoforge' ? ['minimumVersion'] : [])
+        if (!declaration.keySet().containsAll(required) || !supported.containsAll(declaration.keySet()) ||
+                !(loader in LoaderBackend.ids()) || !(declaration.gsonVersion instanceof String) ||
+                !(declaration.gsonVersion ==~ /\d+\.\d+(?:\.\d+)?/) ||
+                !(declaration.mixinExtrasVersion ==~ /\d+\.\d+\.\d+/) ||
+                !exactLoader(loader, declaration.version) || !(declaration.predicate instanceof String) ||
+                declaration.predicate.isBlank()) return false
+        if (!declaration.containsKey('minimumVersion')) return true
+        Object floor = declaration.minimumVersion
+        if (!exactLoader(loader, floor)) return false
+        if (loader == 'fabric') return fabricPin(declaration.version, floor, false)
+        def build = declaration.version =~ /^(\d+\.\d+\.\d+)\.(\d+)(-beta)?$/
+        def minimum = floor =~ /^(\d+\.\d+\.\d+)\.(\d+)(-beta)?$/
+        build.matches() && minimum.matches() && build.group(1) == minimum.group(1) &&
+                build.group(3) == minimum.group(3) && build.group(2).toBigInteger() >= minimum.group(2).toBigInteger()
     }
 
     static boolean validFabricApi(Map declaration, String minecraft) {
-        declaration.apiVersion instanceof String && declaration.apiVersion ==~ /\d+\.\d+\.\d+\+\d+\.\d+(?:\.\d+)?/ &&
-                declaration.apiVersion.endsWith('+' + minecraft) && declaration.apiPredicate == '>=' + declaration.apiVersion
+        Object floor = declaration.getOrDefault('minimumApiVersion', declaration.apiVersion)
+        declaration.apiVersion instanceof String && floor instanceof String &&
+                fabricPin(declaration.apiVersion, floor, true) && fabricPin(floor, floor, true) &&
+                declaration.apiVersion.endsWith('+' + minecraft) && floor.endsWith('+' + minecraft) &&
+                declaration.apiPredicate == '>=' + floor
     }
 
     private static boolean exactLoader(String loader, Object version) {
@@ -1654,7 +1668,7 @@ final class CatalogTools {
             return
         }
         Map compatibility = raw as Map
-        if ((compatibility.keySet() - ['apiVersions', 'developmentRuntimes']) !=
+        if ((compatibility.keySet() - ['apiVersions', 'modMenuVersions', 'developmentRuntimes']) !=
                 ['minecraftVersions', 'loaderVersions', 'serverPorts'] as Set ||
                 !(compatibility.minecraftVersions instanceof List) ||
                 !(compatibility.loaderVersions instanceof Map) ||
@@ -1699,6 +1713,13 @@ final class CatalogTools {
                 compatibility.apiVersions[minecraft] != loaderDeclaration.apiVersion ||
                 compatibility.apiVersions.values().any { !fabricPin(it, loaderDeclaration.apiVersion, true) })) {
             errors.add("${target.id}: compatibility API pins must cover the family and match the baseline")
+        }
+        if (compatibility.containsKey('modMenuVersions') && (loader != 'fabric' ||
+                !(compatibility.modMenuVersions instanceof Map) ||
+                compatibility.modMenuVersions.keySet().toList() != versions ||
+                compatibility.modMenuVersions[minecraft] != loaderDeclaration.modMenuVersion ||
+                compatibility.modMenuVersions.values().any { !(it instanceof String) || it.isBlank() })) {
+            errors.add("${target.id}: compatibility Mod Menu pins must cover the family and match the baseline")
         }
         if (!compatibility.containsKey('developmentRuntimes')) return
         if (!(compatibility.developmentRuntimes instanceof List) || !compatibility.developmentRuntimes) {
@@ -1755,7 +1776,8 @@ final class CatalogTools {
             [target: target, minecraftVersion: version, runtimeVersion: version,
              loaderVersion: family.loaderVersions[version], apiVersion: family.apiVersions?.get(version) ?: target.loader.apiVersion,
              serverPort: family.serverPorts[version], baseline: version == baseline,
-             developmentOnly: false, standalone: false]
+             developmentOnly: false, standalone: false] +
+                    (family.modMenuVersions == null ? [:] : [modMenuVersion: family.modMenuVersions[version]])
         }
         stable + (family.developmentRuntimes ?: []).collect { Map row ->
             row + [target: target, baseline: false, developmentOnly: true]

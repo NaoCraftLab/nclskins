@@ -27,7 +27,7 @@ class OptionalCompileReferenceTest {
         assertEquals('1.3.3', UpdateCatalogSite.nativeCatalog(catalog, inventory, target.id).promos['26.4-latest'])
         assertTrue(CatalogTools.optionalDependencyDevelopmentRuntimeEnabled(catalog, target, 'yet_another_config_lib_v3'))
         assertNull(CatalogTools.optionalDependencyPredicate(catalog, target, 'yet_another_config_lib_v3', '1.3.3'))
-        assertEquals('maven.modrinth:bTTf2DEw:EEE7nXWy',
+        assertEquals('maven.modrinth:bTTf2DEw:Dp5AlTCK',
                 CatalogTools.optionalDevelopmentArtifact(catalog, target, 'sqlite_jdbc').coordinate)
         assertTrue(CatalogTools.releaseTargets(catalog).contains(target))
         ['fancymenu', 'waveycapes', 'yet_another_config_lib_v3'].each { mod ->

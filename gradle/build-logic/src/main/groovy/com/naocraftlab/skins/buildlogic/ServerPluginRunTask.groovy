@@ -328,7 +328,7 @@ abstract class ServerPluginRunTask extends DefaultTask {
 
     static String backendOverlay(String kernel) {
         String logger = 'com.naocraftlab.skins.server.plugin.bukkit.NclSkinsBukkitPlugin'
-        if (kernel in ['paper', 'purpur', 'folia']) {
+        if (kernel in ['paper', 'purpur', 'folia', 'canvas']) {
             return """<?xml version=\"1.0\" encoding=\"UTF-8\"?>
 <Configuration status=\"WARN\"><Loggers><Logger name=\"${logger}\" level=\"DEBUG\"><AppenderRef ref=\"TerminalConsole\"><LevelMatchFilter level=\"DEBUG\" onMatch=\"ACCEPT\" onMismatch=\"DENY\"/></AppenderRef></Logger></Loggers></Configuration>
 """

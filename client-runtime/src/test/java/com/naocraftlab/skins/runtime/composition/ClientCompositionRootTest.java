@@ -2,6 +2,7 @@ package com.naocraftlab.skins.runtime.composition;
 
 import com.naocraftlab.skins.client.*;
 import com.naocraftlab.skins.core.config.ClientConfiguration;
+import com.naocraftlab.skins.core.config.Json5ConfigurationRepository;
 import com.naocraftlab.skins.diagnostics.DiagnosticSinks;
 import com.naocraftlab.skins.runtime.*;
 import java.nio.file.Files;
@@ -20,6 +21,22 @@ import static org.junit.jupiter.api.Assertions.*;
 final class ClientCompositionRootTest {
     @TempDir Path directory;
     private final AtomicInteger configurationReads = new AtomicInteger();
+
+    @Test
+    void developmentStorageOverridesActiveRootWithoutChangingSavedSettings() {
+        var repository = Json5ConfigurationRepository.bundled(directory);
+        Path configured = directory.resolve("configured");
+        Path development = directory.resolve("shared-development");
+        repository.saveClient(ClientConfiguration.defaults().withDataDirectory(configured.toString()));
+        String old = System.setProperty("nclskins.devDataRoot", development.toString());
+        try {
+            assertEquals(development, ClientCompositionRoot.createConfiguration(directory).activeDataRoot());
+            assertEquals(configured, repository.loadClient().dataRoot(development));
+        } finally {
+            if (old == null) System.clearProperty("nclskins.devDataRoot");
+            else System.setProperty("nclskins.devDataRoot", old);
+        }
+    }
 
     @Test
     void coldWorldlessGraphDoesNotReadSessionCatalogConfigurationOrSubmitWork() {

@@ -12,6 +12,21 @@ class FamilyRuntimeTest {
     private final Map catalog = CatalogTools.loadCatalog(root)
     private final Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')
 
+    FamilyRuntimeTest() {
+        configureCandidate(target)
+        CatalogTools.selectTarget(catalog, 'neoforge-26.4').remove('compatibility')
+    }
+
+    static void configureCandidate(Map target) {
+        target.loader.putAll(version: '0.20.0', apiVersion: '0.168.1+26.4')
+        target.compatibility = [minecraftVersions: ['26.4'],
+                loaderVersions: ['26.4': target.loader.version],
+                serverPorts: ['26.4': 25581],
+                developmentRuntimes: [[minecraftVersion: RC, runtimeVersion: '26.4.1-rc.1',
+                                       loaderVersion: '0.20.0', apiVersion: API,
+                                       serverPort: 25583, standalone: true]]]
+    }
+
     @Test
     void onlyFabricGetsAnIsolatedStandaloneCandidate() {
         assertEquals(['26.4', RC], CatalogTools.targetRuntimeSpecs(target)*.minecraftVersion)

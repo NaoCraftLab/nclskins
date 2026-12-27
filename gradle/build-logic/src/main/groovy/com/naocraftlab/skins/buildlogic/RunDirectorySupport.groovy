@@ -12,13 +12,13 @@ final class RunDirectorySupport {
     private static final String LOOPBACK_ADDRESS = '127.0.0.1'
     static final List<String> LOADER_ORDER = ['fabric', 'neoforge', 'forge'].asImmutable()
     static final List<String> KERNEL_ORDER = [
-            'craftbukkit', 'spigot', 'paper', 'purpur', 'folia'
+            'craftbukkit', 'spigot', 'paper', 'purpur', 'folia', 'canvas'
     ].asImmutable()
     static final List<String> PROXY_ORDER = ['velocity', 'bungeecord'].asImmutable()
     static final Map<String, String> DISPLAY_NAMES = [
             fabric: 'Fabric', neoforge: 'NeoForge', forge: 'Forge',
             craftbukkit: 'CraftBukkit', spigot: 'Spigot', paper: 'Paper',
-            purpur: 'Purpur', folia: 'Folia', velocity: 'Velocity',
+            purpur: 'Purpur', folia: 'Folia', canvas: 'Canvas', velocity: 'Velocity',
             bungeecord: 'BungeeCord'
     ].asImmutable()
 
@@ -39,8 +39,6 @@ final class RunDirectorySupport {
     }
 
     static void prepareClients(File root, Map catalog, String version) {
-        List<Map<String, String>> entries = serverEntries(catalog, version)
-        Set<String> allManagedNames = managedServerNames()
         catalog.targets.collectMany { Map target ->
             CatalogTools.targetRuntimeSpecs(target).findAll {
                 it.minecraftVersion.toString() == version
@@ -48,16 +46,25 @@ final class RunDirectorySupport {
         }.each { Map runtime ->
             Map target = runtime.target as Map
             ['Client', 'LicensedClient'].each { String runKind ->
-                Path file = new File(RunLayout.modDirectory(
-                        root, target, version, runKind),
-                        'servers.dat').toPath()
-                MinecraftServerList.merge(file, entries, allManagedNames)
-                List<Map<String, String>> actual = MinecraftServerList.entries(file)
-                if (actual.take(entries.size()) != entries ||
-                        actual.findAll { allManagedNames.contains(it.name) } != entries) {
-                    throw new GradleException("Managed Minecraft server list verification failed: ${file}")
-                }
+                prepareClient(root, catalog, target, version, runKind)
             }
+        }
+    }
+
+    static void prepareClient(File root, Map catalog, Map target, String version, String runKind) {
+        List<Map<String, String>> entries = serverEntries(catalog, version)
+        Set<String> allManagedNames = managedServerNames()
+        Path file = new File(RunLayout.modDirectory(root, target, version, runKind), 'servers.dat').toPath()
+        Map<String, Integer> legacy = [
+                '1.20.1': [Fabric: 25565, 'BungeeCord Spigot': 26035],
+                '26.4': ['BungeeCord Paper': 26070],
+                '26.4.1': ['BungeeCord Paper': 26097]
+        ][version] ?: [:]
+        MinecraftServerList.merge(file, entries, allManagedNames, legacy)
+        List<Map<String, String>> actual = MinecraftServerList.entries(file)
+        if (actual.take(entries.size()) != entries ||
+                actual.findAll { allManagedNames.contains(it.name) } != entries) {
+            throw new GradleException("Managed Minecraft server list verification failed: ${file}")
         }
     }
 
@@ -83,13 +90,11 @@ final class RunDirectorySupport {
             ])
         }
         PROXY_ORDER.each { String proxy ->
-            KERNEL_ORDER.each { String kernel ->
-                Map topology = selectTopology(catalog, version, proxy, kernel)
-                if (topology != null) result.add([
-                        name: "${DISPLAY_NAMES[proxy]} ${DISPLAY_NAMES[kernel]}".toString(),
-                        ip: "${LOOPBACK_ADDRESS}:${topology.ports.proxy}".toString()
-                ])
-            }
+            Map topology = selectTopology(catalog, version, proxy, 'paper')
+            if (topology != null) result.add([
+                    name: "${DISPLAY_NAMES[proxy]} Paper".toString(),
+                    ip: "${LOOPBACK_ADDRESS}:${topology.ports.proxy}".toString()
+            ])
         }
         result.asImmutable()
     }

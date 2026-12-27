@@ -14,7 +14,7 @@ class EarlyReleaseCatalogTest {
         List<Map> expectedRelease = catalog.targets.findAll { it.releaseEligible }
         List<Map> siblings = expectedRelease.findAll { it.id != target.id }
 
-        assertEquals('3.9.11+26.4-fabric', CatalogTools.optionalDependencyVersion(
+        assertEquals('3.9.12+26.4-fabric', CatalogTools.optionalDependencyVersion(
                 catalog, target, 'yet_another_config_lib_v3'))
         CatalogTools.validate(repository, catalog)
 
@@ -84,7 +84,7 @@ class EarlyReleaseCatalogTest {
         assertFalse(PublicationSupport.validPublicationGameVersions(item + [releaseStage: 'early',
                 runtimeVersion: '26.4-pre.3', gameVersions: ['26.4-pre-3']]))
         assertEquals('26.4', CatalogTools.minecraftCompileVersion(target))
-        assertEquals(['26.4'], UpdateCatalogSite.nativeRuntimeVersions(target))
+        assertEquals(['26.4', '26.4.1'], UpdateCatalogSite.nativeRuntimeVersions(target))
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.naocraftlab.skins.buildlogic
 
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
+import groovy.xml.XmlSlurper
 import org.gradle.api.GradleException
 import org.junit.jupiter.api.Test
 
@@ -147,7 +148,7 @@ public final class TmpProbe {
                                 spigot: 'bukkit-legacy-overlay',
                                 paper: 'paper-family-overlay',
                                 purpur: 'paper-family-overlay',
-                                folia: 'paper-family-overlay'],
+                                folia: 'paper-family-overlay', canvas: 'paper-family-overlay'],
                 proxies: [velocity: 'velocity-overlay', bungeecord: 'bungeecord-fine']
         ], catalog.development.loggingProfiles)
         assertEquals([
@@ -180,7 +181,7 @@ public final class TmpProbe {
                 catalog.serverPlugin.platforms.modrinth.projectId)
         assertNotEquals(catalog.mod.platforms.curseforge.projectId,
                 catalog.serverPlugin.platforms.curseforge.projectId)
-        assertEquals(26, catalog.serverPluginRuntimes.size())
+        assertEquals(34, catalog.serverPluginRuntimes.size())
         assertEquals([
                 id: 'paper-26.3', platform: 'paper', version: '26.3',
                 build: '5', channel: 'ALPHA',
@@ -212,14 +213,15 @@ public final class TmpProbe {
         assertEquals(
                 'https://github.com/lucko/BungeeGuard/releases/download/v1.4.0/BungeeGuard.jar',
                 catalog.serverPluginRuntimes.find { it.id == 'bungeeguard-1.4.0' }.url)
-        assertEquals(38, catalog.serverPluginTopologies.size())
-        assertEquals(70, catalog.serverPluginTopologies.collectMany {
+        assertEquals(46, catalog.serverPluginTopologies.size())
+        assertTrue(catalog.serverPluginTopologies.every { it.mode == 'standalone' || it.kernel == 'paper' })
+        assertEquals(78, catalog.serverPluginTopologies.collectMany {
             (it.ports as Map).values()
         }.toSet().size())
         assertTrue(catalog.serverPlugin.developmentCompatibility.isEmpty())
-        assertEquals(['paper', 'purpur', 'folia'], catalog.serverPlugin.compatibility['26.3'])
+        assertEquals(['paper', 'purpur', 'folia', 'canvas'], catalog.serverPlugin.compatibility['26.3'])
         assertFalse(catalog.serverPlugin.excluded.contains('26.3'))
-        assertEquals(5, catalog.serverPluginTopologies.count { it.minecraft == '26.3' })
+        assertEquals(6, catalog.serverPluginTopologies.count { it.minecraft == '26.3' })
         Map folia = catalog.serverPluginRuntimes.find { it.id == 'folia-26.3' }
         assertEquals('STABLE', folia.channel)
         assertEquals(25, folia.javaRelease)
@@ -318,7 +320,18 @@ public final class TmpProbe {
         Map changed = CatalogTools.materialize(catalog) as Map
         changed.serverPluginTopologies.find { it.id == '26.4-purpur-standalone' }.ports.server = 26068
         def error = assertThrows(IllegalArgumentException) { CatalogTools.validate(repository, changed) }
-        assertTrue(error.message.contains('server plugin ports must match the exact topology allocation'))
+        assertTrue(error.message.contains('managed ports must be unique'))
+    }
+
+    @Test
+    void lanPortIsReservedAcrossBothModAndPluginRuns() {
+        [true, false].each { boolean mod ->
+            Map changed = CatalogTools.materialize(catalog) as Map
+            if (mod) changed.targets.find { it.id == 'fabric-1.20.1' }.development.serverPort = 25565
+            else changed.serverPluginTopologies.find { it.id == '26.4-paper-velocity' }.ports.lobby = 25565
+            def error = assertThrows(IllegalArgumentException) { CatalogTools.validate(repository, changed) }
+            assertTrue(error.message.contains('must not use LAN port 25565'))
+        }
     }
 
     @Test
@@ -366,8 +379,13 @@ public final class TmpProbe {
         assertEquals(catalog.targets.collect { it.id } as Set,
                 catalog.optionalDependencies.sqlite_jdbc.developmentVersions.keySet() as Set)
         catalog.targets.each { Map target ->
-            assertEquals(artifact, CatalogTools.optionalDevelopmentArtifact(
-                    catalog, target, 'sqlite_jdbc'))
+            Map selected = CatalogTools.optionalDevelopmentArtifact(catalog, target, 'sqlite_jdbc')
+            if (target.minecraft.version == '26.4') {
+                assertEquals('3.53.0.0+2026-04-14', selected.version)
+                assertEquals('Dp5AlTCK', selected.versionId)
+            } else {
+                assertEquals(artifact, selected)
+            }
         }
         assertThrows(IllegalArgumentException) {
             CatalogTools.optionalDevelopmentArtifact(
@@ -1015,19 +1033,19 @@ public final class TmpProbe {
         catalog.targets.each { Map target ->
             if (target.loader.id == 'fabric') {
                 assertTrue(target.loader.version ==~ /[0-9]+\.[0-9]+\.[0-9]+/)
-                assertEquals(">=${target.loader.version}".toString(), target.loader.predicate)
-                assertEquals(">=${target.loader.apiVersion}".toString(), target.loader.apiPredicate)
+                assertEquals(">=${target.loader.minimumVersion ?: target.loader.version}".toString(), target.loader.predicate)
+                assertEquals(">=${target.loader.minimumApiVersion ?: target.loader.apiVersion}".toString(), target.loader.apiPredicate)
                 assertEquals(
                         target.minecraft.minimumRuntimeVersion
                                 ? ">=${target.minecraft.minimumRuntimeVersion}".toString()
                                 : ">=${target.minecraft.version}".toString(),
                         target.minecraft.predicate)
             } else {
-                assertEquals("[${target.loader.version},)".toString(), target.loader.predicate)
+                assertEquals("[${target.loader.minimumVersion ?: target.loader.version},)".toString(), target.loader.predicate)
                 assertEquals("[${target.minecraft.version},)".toString(), target.minecraft.predicate)
             }
         }
-        assertEquals(['0.16.0', '0.17.3', '0.18.4', '0.19.2', '0.19.3', '0.20.0'] as Set,
+        assertEquals(['0.16.0', '0.17.3', '0.18.4', '0.19.2', '0.19.3', '0.20.1'] as Set,
                 catalog.targets.findAll { it.loader.id == 'fabric' }.collect { it.loader.version } as Set)
         Map neoForgeExtraction = catalog.targets.find { it.id == 'neoforge-26.2' } as Map
         assertEquals('26.2.0.0-beta', neoForgeExtraction.loader.version)
@@ -1763,8 +1781,16 @@ public final class TmpProbe {
         List<String> configurationNames = IdeaRunConfigurations.orderedConfigurationNames(catalog)
         assertEquals(taskNames.size(), configurationNames.size())
         assertEquals(taskNames.size(), configurationNames.toSet().size())
-        assertEquals(['26.4:paper:runServer', '26.4:purpur:runServer', '26.4:velocity:paper:runProxy'],
-                configurationNames.findAll { it.startsWith('26.4:') && !(it.split(':')[1] in ['fabric', 'neoforge']) })
+        ['26.4', '26.4.1'].each { version ->
+            List<String> kernels = ['paper', 'purpur', 'canvas']
+            List<String> expected = ['fabric', 'neoforge'].collectMany { loader ->
+                ['runClient', 'runClientLicensed', 'runServer'].collect { "${version}:${loader}:${it}".toString() }
+            } + kernels.collect { "${version}:${it}:runServer".toString() } +
+                    ["${version}:velocity:paper:runProxy".toString()]
+            assertEquals(expected, configurationNames.findAll {
+                it.startsWith(version + ':')
+            })
+        }
         assertTrue(configurationNames.containsAll([
                 '26.3:paper:runServer', '26.3:folia:runServer',
                 '26.4:paper:runServer', '26.4:velocity:paper:runProxy',
@@ -1838,7 +1864,7 @@ public final class TmpProbe {
         assertFalse(velocityFiles.values().any { it.contains('bungee-token') })
 
         Map bungee = catalog.serverPluginTopologies.find {
-            it.id == '1.20.1-spigot-bungeecord'
+            it.id == '1.20.1-paper-bungeecord'
         } as Map
         Map<String, String> bungeeFiles = ServerPluginRuntimeSupport.managedFiles(
                 bungee, 'velocity-secret', 'bungee-token')
@@ -1846,7 +1872,6 @@ public final class TmpProbe {
         assertTrue(bungeeFiles['proxy/config.yml'].contains('forced_hosts: {}'))
         assertFalse(bungeeFiles['proxy/config.yml'].contains('pvp.md-5.net'))
         assertTrue(bungeeFiles['lobby/spigot.yml'].contains('bungeecord: true'))
-        assertTrue(bungeeFiles['lobby/bukkit.yml'].contains('connection-throttle: -1'))
         assertTrue(bungeeFiles['lobby/plugins/BungeeGuard/config.yml'].contains('bungee-token'))
         assertTrue(bungeeFiles['target/plugins/NCLSkinsPlugin/nclskins-server.json5']
                 .contains('"trustedProxyForwarding": true'))
@@ -2029,6 +2054,50 @@ public final class TmpProbe {
     }
 
     @Test
+    void ideaWorkspaceCreatesDirectOrderWithoutChangingRecents() {
+        Path workspace = Files.createTempDirectory('nclskins-workspace-order-').resolve('workspace.xml')
+        List<String> order = ['26.4:fabric:runClient', '26.4:fabric:runClientLicensed', '26.4:paper:runServer']
+        GenerateIdeaRunConfigurationsTask.updateWorkspace(workspace.toFile(), [] as Set, order, [:])
+        assertEquals(order.collect { "Gradle.${it}".toString() }, new XmlSlurper().parse(workspace.toFile())
+                .component.list.item.collect { it.@itemvalue.toString() })
+        workspace.toFile().text = '''<project version="4">
+  <component name="RunManager">
+    <recent_temporary>
+      <list>
+        <item itemvalue="Gradle.user-recent" />
+      </list>
+    </recent_temporary>
+  </component>
+</project>
+'''
+        GenerateIdeaRunConfigurationsTask.updateWorkspace(workspace.toFile(), [] as Set, order, [:])
+        def manager = new XmlSlurper().parse(workspace.toFile()).component
+        assertEquals('Gradle.user-recent', manager.recent_temporary.list.item.@itemvalue.toString())
+        assertEquals(order.collect { "Gradle.${it}".toString() }, manager.list.item.collect { it.@itemvalue.toString() })
+    }
+
+    @Test
+    void ideaWorkspaceOrderUsesDirectChildrenInCompactAndTabIndentedXml() {
+        Path workspace = Files.createTempDirectory('nclskins-workspace-compact-').resolve('workspace.xml')
+        String compact = '<project><component name="RunManager"><list><item itemvalue="Gradle.local &amp; custom"/>' +
+                '<item itemvalue="Gradle.retired"/></list><recent_temporary><list><item itemvalue="Gradle.recent"/>' +
+                '</list></recent_temporary></component><component name="Other" value="keep"/></project>'
+        [compact, compact.replace('><', '>\n\t<')].each { fixture ->
+            workspace.toFile().text = fixture
+            GenerateIdeaRunConfigurationsTask.updateWorkspace(workspace.toFile(), ['retired'] as Set, ['new'], [:])
+            def project = new XmlSlurper().parse(workspace.toFile())
+            def manager = project.component.find { it.@name == 'RunManager' }
+            assertEquals(1, manager.list.size())
+            assertEquals(['Gradle.local & custom', 'Gradle.new'], manager.list.item.collect { it.@itemvalue.toString() })
+            assertEquals('Gradle.recent', manager.recent_temporary.list.item.@itemvalue.toString())
+            assertEquals('keep', project.component.find { it.@name == 'Other' }.@value.toString())
+            String updated = workspace.toFile().text
+            GenerateIdeaRunConfigurationsTask.updateWorkspace(workspace.toFile(), ['retired'] as Set, ['new'], [:])
+            assertEquals(updated, workspace.toFile().text)
+        }
+    }
+
+    @Test
     void modServerEulaRequiresExplicitManagedAcceptance() {
         Path root = Files.createTempDirectory('nclskins-mod-eula-')
         Map target = catalog.targets.first() as Map
@@ -2075,22 +2144,24 @@ public final class TmpProbe {
         Map<String, List<String>> expectedNames = [
                 '1.20.1': ['LAN', 'Fabric', 'Forge', 'CraftBukkit', 'Spigot', 'Paper',
                            'Purpur', 'Folia', 'Velocity Paper',
-                           'BungeeCord Spigot', 'BungeeCord Paper'],
+                           'BungeeCord Paper'],
                 '1.21.1': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur',
                            'Velocity Paper', 'BungeeCord Paper'],
-                '1.21.11': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia',
+                '1.21.11': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia', 'Canvas',
                             'Velocity Paper', 'BungeeCord Paper'],
                 '26.1': ['LAN', 'Fabric', 'NeoForge'],
                 '26.1.1': ['LAN', 'Fabric', 'NeoForge', 'Paper',
                            'Velocity Paper', 'BungeeCord Paper'],
-                '26.1.2': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia',
+                '26.1.2': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia', 'Canvas',
                            'Velocity Paper', 'BungeeCord Paper'],
-                '26.2': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia',
+                '26.2': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia', 'Canvas',
                          'Velocity Paper', 'BungeeCord Paper'],
-                '26.3': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia',
+                '26.3': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia', 'Canvas',
                          'Velocity Paper', 'BungeeCord Paper'],
-                '26.4': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Velocity Paper']
+                '26.4': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Canvas',
+                         'Velocity Paper']
         ]
+        expectedNames['26.4.1'] = expectedNames['26.4']
         expectedNames.each { String version, List<String> names ->
             List<Map<String, String>> entries = RunDirectorySupport.serverEntries(catalog, version)
             assertEquals(names, entries*.name)
@@ -2147,6 +2218,23 @@ public final class TmpProbe {
                 [name: 'LAN', ip: 'localhost:25565'],
                 [name: 'User Server', ip: 'example.test']
         ], MinecraftServerList.entries(file))
+    }
+
+    @Test
+    void minecraftServerListMigratesOnlyExactRetiredUntaggedEndpoints() {
+        Path file = Files.createTempDirectory('nclskins-retired-servers-').resolve('servers.dat')
+        List old = [[name: 'Fabric', ip: '127.0.0.1:25565'],
+                    [name: 'BungeeCord Spigot', ip: 'localhost:26035'],
+                    [name: 'Custom', ip: 'example.test']]
+        MinecraftServerList.merge(file, old)
+        def root = MinecraftServerList.read(file)
+        root.value.servers.value.values.each { it.value.remove('nclskinsManaged') }
+        MinecraftServerList.writeAtomic(file, root)
+        List updated = [[name: 'Fabric', ip: '127.0.0.1:25585']]
+        Set names = RunDirectorySupport.managedServerNames()
+        assertThrows(GradleException) { MinecraftServerList.merge(file, updated, names) }
+        MinecraftServerList.merge(file, updated, names, [Fabric: 25565, 'BungeeCord Spigot': 26035])
+        assertEquals(updated + old.last(), MinecraftServerList.entries(file))
     }
 
     @Test
@@ -2254,7 +2342,7 @@ public final class TmpProbe {
                         .withCloseable { it.getText('UTF-8') }
                 assertEquals(2, actual.count('[[dependencies.yet_another_config_lib_v3]]'))
                 assertEquals(1, actual.count('versionRange = "[26.4]"'))
-                assertEquals(1, actual.count('versionRange = "[26.4.0.0-beta]"'))
+                assertEquals(1, actual.count('versionRange = "[26.4.0.19-beta]"'))
                 assertEquals(1, actual.count('versionRange = "[26.4,26.5)"'))
                 assertArrayEquals(nested, zip.getInputStream(zip.getEntry('META-INF/jarjar/nested.jar'))
                         .withCloseable { it.readAllBytes() })
@@ -3547,8 +3635,8 @@ public final class TmpProbe {
             stream.filter { Files.isRegularFile(it) && it.toString().endsWith('.png') }
                     .forEach { pngs.add(it) }
         }
-        assertEquals(103, pngs.size())
-        assertEquals(103, pngs.count { it.toString().contains(File.separator + 'assets' + File.separator) })
+        assertEquals(109, pngs.size())
+        assertEquals(109, pngs.count { it.toString().contains(File.separator + 'assets' + File.separator) })
         assertEquals([], pngs.findAll { !it.toString().contains(File.separator + 'assets' + File.separator) })
 
         assertEquals([], nestedPackIconErrors(repository, catalog, canonical))

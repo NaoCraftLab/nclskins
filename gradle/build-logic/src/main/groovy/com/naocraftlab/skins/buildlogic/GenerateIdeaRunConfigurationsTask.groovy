@@ -8,9 +8,14 @@ import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
+import org.w3c.dom.Element
 
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.transform.TransformerFactory
+import javax.xml.transform.dom.DOMSource
+import javax.xml.transform.stream.StreamResult
 
 abstract class GenerateIdeaRunConfigurationsTask extends DefaultTask {
     @InputFile
@@ -100,38 +105,53 @@ abstract class GenerateIdeaRunConfigurationsTask extends DefaultTask {
 
     static void updateWorkspace(File workspace, Set<String> oldManagedNames,
                                 List<String> orderedNames, Map<String, String> renamed) {
-        if (!workspace.isFile()) return
-        String text = workspace.getText('UTF-8')
-        int componentStart = text.indexOf('<component name="RunManager"')
-        if (componentStart < 0) return
-        int componentEnd = text.indexOf('</component>', componentStart)
-        if (componentEnd < 0) throw new IllegalStateException("Malformed RunManager in ${workspace}")
-        componentEnd += '</component>'.length()
-        String component = text.substring(componentStart, componentEnd)
-        def matcher = component =~ /(?s)<list>\s*(?:<item itemvalue="[^"]*" \/>\s*)*<\/list>/
-        if (!matcher.find()) throw new IllegalStateException("RunManager list is missing in ${workspace}")
-        String list = matcher.group()
-        List<String> userItems = []
-        def itemMatcher = list =~ /<item itemvalue="([^"]*)" \/>/
+        if (Files.isSymbolicLink(workspace.toPath())) {
+            throw new IllegalStateException("IDEA workspace is a symlink: ${workspace}")
+        }
+        String text = workspace.isFile() ? workspace.getText('UTF-8') : '<project version="4">\n</project>\n'
+        def factory = DocumentBuilderFactory.newInstance()
+        factory.setFeature('http://apache.org/xml/features/disallow-doctype-decl', true)
+        def document = new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)).withCloseable {
+            factory.newDocumentBuilder().parse(it)
+        }
+        Element project = document.documentElement
+        if (project.tagName != 'project') throw new IllegalStateException("Malformed IDEA workspace: ${workspace}")
+        Element manager = children(project, 'component').find { it.getAttribute('name') == 'RunManager' }
+        if (manager == null) {
+            manager = document.createElement('component')
+            manager.setAttribute('name', 'RunManager')
+            project.appendChild(manager)
+        }
+        List<Element> lists = children(manager, 'list')
+        List<Element> items = lists.collectMany { children(it, 'item') }
         Set<String> managedValues = (oldManagedNames + orderedNames + renamed.keySet()).collect {
             "Gradle.${it}".toString()
         } as Set
-        while (itemMatcher.find()) {
-            String value = itemMatcher.group(1)
-            if (!managedValues.contains(value)) userItems.add("      <item itemvalue=\"${value}\" />")
+        List<Element> userItems = items.findAll { !managedValues.contains(it.getAttribute('itemvalue')) }
+        List<String> orderedValues = orderedNames.collect { "Gradle.${it}".toString() }
+        String oldSelection = manager.getAttribute('selected')
+        String replacement = oldSelection.startsWith('Gradle.') ? renamed[oldSelection.substring(7)] : null
+        if (lists.size() == 1 && replacement == null &&
+                items.collect { it.getAttribute('itemvalue') } ==
+                        userItems.collect { it.getAttribute('itemvalue') } + orderedValues) return
+        Element order = lists ? lists.first() : document.createElement('list')
+        if (!lists) manager.appendChild(order)
+        items.each { it.parentNode.removeChild(it) }
+        lists.drop(1).each { manager.removeChild(it) }
+        userItems.each { order.appendChild(it) }
+        orderedValues.each { String value ->
+            Element item = document.createElement('item')
+            item.setAttribute('itemvalue', value)
+            order.appendChild(item)
         }
-        List<String> lines = ['<list>']
-        lines.addAll(userItems)
-        lines.addAll(orderedNames.collect { "      <item itemvalue=\"Gradle.${it}\" />".toString() })
-        lines.add('    </list>')
-        String replacement = lines.join(System.lineSeparator())
-        String updatedComponent = component.substring(0, matcher.start()) + replacement +
-                component.substring(matcher.end())
-        renamed.each { String oldName, String newName ->
-            updatedComponent = updatedComponent.replace(
-                    "selected=\"Gradle.${oldName}\"", "selected=\"Gradle.${newName}\"")
-        }
-        String updated = text.substring(0, componentStart) + updatedComponent + text.substring(componentEnd)
-        if (updated != text) Files.writeString(workspace.toPath(), updated, StandardCharsets.UTF_8)
+        if (replacement != null) manager.setAttribute('selected', "Gradle.${replacement}")
+        StringWriter output = new StringWriter()
+        TransformerFactory.newInstance().newTransformer().transform(new DOMSource(document), new StreamResult(output))
+        ServerPluginRuntimeSupport.writeAtomic(workspace.toPath(), output.toString())
+    }
+
+    private static List<Element> children(Element parent, String tag) {
+        def nodes = parent.childNodes
+        (0..<nodes.length).collect { nodes.item(it) }.findAll { it instanceof Element && it.tagName == tag } as List<Element>
     }
 }

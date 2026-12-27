@@ -15,6 +15,11 @@ import java.nio.file.StandardCopyOption
 import java.util.zip.ZipFile
 
 abstract class AssembleReleaseTask extends DefaultTask {
+    private static final Set<String> HISTORICAL_DEEP_FREEZE_RELEASES = [
+            StandaloneBackfill.VERSION, '1.3.3', '1.3.4',
+            '1.4.0-beta.4', '1.4.0-beta.5', '1.4.0-beta.6'
+    ].toSet().asImmutable()
+
     @Internal
     abstract DirectoryProperty getRepositoryDirectory()
 
@@ -247,7 +252,11 @@ abstract class AssembleReleaseTask extends DefaultTask {
     }
 
     static List<String> publicationGameVersions(Map target, String version = null) {
-        CatalogTools.stableGameVersions(target)
+        List<String> versions = CatalogTools.stableGameVersions(target)
+        if (target.id in ['fabric-26.4', 'neoforge-26.4'] && HISTORICAL_DEEP_FREEZE_RELEASES.contains(version)) {
+            return [versions.first()].asImmutable()
+        }
+        versions
     }
 
     static Map publicationTarget(Map catalog, Map target, Map release, Map asset, Map sourcesAsset) {
@@ -455,6 +464,7 @@ abstract class AssembleReleaseTask extends DefaultTask {
                 .findAll { it instanceof List }
                 .collectMany { List values -> values.collect { it.toString() } } as Set<String>
         if (declared.remove('craftbukkit')) declared.add('bukkit')
+        if (declared.remove('canvas')) declared.add('paper')
         declared.addAll(['velocity', 'bungeecord'])
         List<String> order = [
                 'bukkit', 'spigot', 'paper', 'purpur', 'folia', 'velocity', 'bungeecord']

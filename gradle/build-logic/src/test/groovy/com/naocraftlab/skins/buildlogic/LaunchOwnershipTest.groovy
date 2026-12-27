@@ -35,6 +35,8 @@ class LaunchOwnershipTest {
 
     @Test void promotionDoesNotOverwriteAmbiguousServerListsOrMoveOldDirectories() {
         String rc = '26.4.1-rc-1'
+        FamilyRuntimeTest.configureCandidate(target)
+        CatalogTools.selectTarget(catalog, 'neoforge-26.4').remove('compatibility')
         List sentinels = ['26.4.1', rc, '26.4.1-rc-2'].collectMany { version ->
             ['client/config/sentinel', 'server/world/sentinel'].collect { path ->
                 File file = new File(root, 'runs/' + version + '/fabric/' + path)

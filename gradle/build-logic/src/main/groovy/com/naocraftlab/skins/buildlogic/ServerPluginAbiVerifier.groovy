@@ -9,7 +9,7 @@ final class ServerPluginAbiVerifier {
             'id', 'adapterSource', 'versions', 'families', 'authlibFamily',
             'profileModel', 'artifactPolicy', 'exactMembers'] as Set
     private static final Set<String> BUKKIT_FAMILIES =
-            ['craftbukkit', 'spigot', 'paper', 'purpur', 'folia'] as Set
+            ['craftbukkit', 'spigot', 'paper', 'purpur', 'folia', 'canvas'] as Set
 
     static List<String> verify(Path root, Map catalog, Map declaration) {
         List<String> errors = []

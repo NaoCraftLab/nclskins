@@ -6,11 +6,13 @@ final class IdeaRunConfigurations {
     static final String GENERATED_MARKER = 'NCL_SKINS_CATALOG_GENERATED_V2'
     static final Map<String, String> LOADERS = [fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge']
     static final List<String> RUN_KINDS = RunLayout.RUN_KINDS
-    static final Map<String, Integer> LOADER_ORDER = [fabric: 0, neoforge: 1, forge: 2].asImmutable()
-    static final Map<String, Integer> KERNEL_ORDER = [
-            craftbukkit: 0, spigot: 1, paper: 2, purpur: 3, folia: 4
-    ].asImmutable()
-    static final Map<String, Integer> MODE_ORDER = [standalone: 0, velocity: 1, bungeecord: 2].asImmutable()
+    static final Map<String, Integer> LOADER_ORDER = ranks(RunDirectorySupport.LOADER_ORDER)
+    static final Map<String, Integer> KERNEL_ORDER = ranks(RunDirectorySupport.KERNEL_ORDER)
+    static final Map<String, Integer> MODE_ORDER = ranks(['standalone'] + RunDirectorySupport.PROXY_ORDER)
+
+    private static Map<String, Integer> ranks(List<String> order) {
+        order.withIndex().collectEntries { name, rank -> [(name): rank] }.asImmutable()
+    }
 
     static String taskName(Map target, String runKind) {
         taskName(target, target.minecraft.version.toString(), runKind)

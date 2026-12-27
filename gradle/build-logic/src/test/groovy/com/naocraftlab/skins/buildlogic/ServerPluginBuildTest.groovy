@@ -8,30 +8,66 @@ import static org.junit.jupiter.api.Assertions.*
 
 final class ServerPluginBuildTest {
     @Test
+    void canvasAdmissionMatchesIdeAndPublicSupport() {
+        File root = new File('../..').canonicalFile
+        Map catalog = CatalogTools.loadCatalog(root)
+        Set<String> canvasVersions = ['1.21.11', '26.1.2', '26.2', '26.3', '26.4', '26.4.1'] as Set
+        assertEquals(canvasVersions, catalog.serverPluginRuntimes.findAll { it.platform == 'canvas' }*.version as Set)
+        assertEquals(canvasVersions, catalog.serverPluginTopologies.findAll {
+            it.kernel == 'canvas' && it.mode == 'standalone'
+        }*.minecraft as Set)
+        assertFalse(catalog.serverPluginTopologies.any { it.kernel != 'paper' && it.mode != 'standalone' })
+        List<String> rows = new File(root, 'pub/plugin-description.md').readLines().findAll { it ==~ /\| [0-9].*/ }
+        assertEquals(catalog.serverPlugin.compatibility.size(), rows.size())
+        rows.each { row ->
+            List<String> cells = row.split(/\|/).drop(1)*.trim()
+            assertEquals(4, cells.size())
+            String version = cells[0]
+            assertEquals(catalog.serverPlugin.compatibility[version],
+                    cells[1].split(', ')*.toLowerCase(Locale.ROOT))
+            assertEquals(canvasVersions.contains(version), cells[2].contains('Canvas'))
+            assertEquals(canvasVersions.contains(version) && !(version in ['26.4', '26.4.1']), cells[3].contains('Canvas'))
+        }
+    }
+
+    @Test
     void plugin264TopologiesKeepVersionMatchedRuntimesAndForwarding() {
         Map catalog = CatalogTools.loadCatalog(new File('../..').canonicalFile)
-        List<Map> runs = catalog.serverPluginTopologies.findAll { it.minecraft == '26.4' }
-        assertEquals(['26.4-paper-standalone', '26.4-paper-velocity', '26.4-purpur-standalone'], runs*.id)
-        assertEquals(['paper', 'purpur'], catalog.serverPlugin.compatibility['26.4'])
-        assertEquals([[server: 26065], [proxy: 26066, lobby: 26067, target: 26068], [server: 26069]],
-                runs*.ports)
-        Map purpur = ServerPluginRuntimeSupport.managedFiles(runs[2], '', '')
-        assertTrue(purpur['server/server.properties'].contains('server-port=26069\n'))
-        assertTrue(purpur['server/server.properties'].contains('online-mode=true\n'))
-        assertEquals('velocity-4.3.2-snapshot-54', ServerPluginRuntimeSupport.proxyRuntime(catalog, runs[1]).id)
-        assertEquals(['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Velocity Paper'],
-                RunDirectorySupport.serverEntries(catalog, '26.4')*.name)
-        assertEquals([25565, 25581, 25582, 26065, 26069, 26066],
-                RunDirectorySupport.serverEntries(catalog, '26.4').collect { it.ip.split(':').last().toInteger() })
-        Map velocity = ServerPluginRuntimeSupport.managedFiles(runs[1], 'fixture-token', '')
-        ['lobby', 'target'].each { role ->
-            assertTrue(velocity["${role}/config/paper-global.yml"].contains('velocity:\n    enabled: true\n    online-mode: true'))
-            assertFalse(velocity.containsKey("${role}/spigot.yml".toString()))
+        List<String> kernels = ['paper', 'purpur', 'canvas']
+        List<String> names = ['Paper', 'Purpur', 'Canvas']
+        ['26.4', '26.4.1'].each { version ->
+            List<Map> runs = catalog.serverPluginTopologies.findAll { it.minecraft == version }
+            assertEquals(kernels, catalog.serverPlugin.compatibility[version])
+            assertEquals(4, runs.size())
+            kernels.each { kernel ->
+                assertEquals((kernel == 'paper' ? ['standalone', 'velocity'] : ['standalone']) as Set,
+                        runs.findAll { it.kernel == kernel }*.mode as Set)
+            }
+            assertEquals(['LAN', 'Fabric', 'NeoForge'] + names + ['Velocity Paper'],
+                    RunDirectorySupport.serverEntries(catalog, version)*.name)
+            Map paper = runs.find { it.mode == 'velocity' }
+            def unsupported = assertThrows(IllegalArgumentException) {
+                ServerPluginRuntimeSupport.managedFiles(paper + [mode: 'bungeecord'], '', 'fixture-token')
+            }
+            assertTrue(unsupported.message.contains('BungeeGuard cannot initialize'))
+            runs.each { run ->
+                Map files = ServerPluginRuntimeSupport.managedFiles(run, 'fixture-secret', 'fixture-token')
+                if (run.mode == 'standalone') {
+                    assertTrue(files['server/server.properties'].contains('online-mode=true\n'))
+                } else {
+                    assertEquals('velocity-4.4.1-1', ServerPluginRuntimeSupport.proxyRuntime(catalog, run).id)
+                    ['lobby', 'target'].each { role ->
+                        assertTrue(files["${role}/config/paper-global.yml"].contains('velocity:\n    enabled: true\n    online-mode: true'))
+                        assertFalse(files.containsKey("${role}/spigot.yml".toString()))
+                    }
+                }
+            }
         }
+        Map velocity = catalog.serverPluginTopologies.find { it.id == '26.4-paper-velocity' }
         Map old = catalog.serverPluginTopologies.find { it.id == '26.3-paper-bungeecord' }
         assertEquals('bungeecord-2096', ServerPluginRuntimeSupport.proxyRuntime(catalog, old).id)
         assertThrows(IllegalArgumentException) {
-            ServerPluginRuntimeSupport.proxyRuntime(catalog, runs[1] + [proxyRuntime: old.proxyRuntime])
+            ServerPluginRuntimeSupport.proxyRuntime(catalog, velocity + [proxyRuntime: old.proxyRuntime])
         }
         assertTrue(ServerPluginRuntimeSupport.managedFiles(old, '', 'fixture-token')['lobby/spigot.yml']
                 .contains('bungeecord: true'))

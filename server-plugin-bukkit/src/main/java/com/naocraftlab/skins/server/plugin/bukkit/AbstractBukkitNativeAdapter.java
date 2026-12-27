@@ -44,8 +44,12 @@ public abstract class AbstractBukkitNativeAdapter implements BukkitNativeAdapter
         try {
             boolean paperFamily = identity.family() == ServerRuntimeIdentity.Family.PAPER
                     || identity.family() == ServerRuntimeIdentity.Family.PURPUR
-                    || identity.family() == ServerRuntimeIdentity.Family.FOLIA;
+                    || identity.family() == ServerRuntimeIdentity.Family.FOLIA
+                    || identity.family() == ServerRuntimeIdentity.Family.CANVAS;
             if (paperFamily) {
+                if (identity.family() == ServerRuntimeIdentity.Family.CANVAS) {
+                    BukkitRuntimeDetector.verifyRegionSchedulerAbi(classLoader);
+                }
                 AbiVerification exact = verifyExactAbi(
                         classLoader, craftServerPackage, Object.class, logger);
                 return exact.compatible() ? bind(

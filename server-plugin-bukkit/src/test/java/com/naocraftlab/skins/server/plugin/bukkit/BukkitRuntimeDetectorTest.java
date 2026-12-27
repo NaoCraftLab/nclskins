@@ -5,6 +5,8 @@ import com.naocraftlab.skins.server.plugin.common.ServerRuntimeIdentity;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
+import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -94,7 +96,7 @@ final class BukkitRuntimeDetectorTest {
         assertEquals("paper-authlib10", selector.select(paper("26.3")).load().id());
         assertEquals("paper-authlib10", selector.select(paper("26.4")).load().id());
         assertFalse(selector.select(paper("26.3.1")).supported());
-        assertFalse(selector.select(paper("26.4.1")).supported());
+        assertFalse(selector.select(paper("26.4.2")).supported());
         assertFalse(selector.select(binding("26.4", ServerRuntimeIdentity.Family.FOLIA,
                 "paper-authlib10").identity()).supported());
     }
@@ -111,7 +113,58 @@ final class BukkitRuntimeDetectorTest {
         BukkitNativeAdapter adapter = selector.select(purpur(version)).load();
         assertEquals("paper-authlib10", adapter.id());
         assertEquals(purpur(version), adapter.identity());
-        assertFalse(selector.select(purpur("26.4.1")).supported());
+        assertEquals("paper-authlib10", selector.select(purpur("26.4.1")).load().id());
+        assertEquals("paper-authlib10", selector.select(paper("26.4.1")).load().id());
+        assertFalse(selector.select(purpur("26.4.2")).supported());
+    }
+
+    @Test
+    void canvasReadinessRejectsMissingEntitySchedulerBeforeBindingPublication() {
+        ServerRuntimeIdentity identity = BukkitRuntimeDetector.detect("Canvas", "26.3", true, true).identity();
+        BukkitNativeAdapter adapter = BukkitAdapterCatalog.selector().select(identity).load();
+        ClassLoader missingScheduler = new ClassLoader(getClass().getClassLoader()) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (name.equals("io.papermc.paper.threadedregions.scheduler.EntityScheduler")) {
+                    throw new ClassNotFoundException(name);
+                }
+                return super.loadClass(name, resolve);
+            }
+        };
+        var binding = adapter.verifyAbi(missingScheduler, "org.bukkit.craftbukkit", Logger.getAnonymousLogger());
+        assertFalse(binding.compatible());
+        assertEquals("paper-authlib10 missing exact ABI leaf: ClassNotFoundException", binding.diagnostic());
+    }
+
+    @Test
+    void selectsCanvasOnTheExactAdapterEpochAndNoOthers() {
+        ExactAdapterSelector<BukkitNativeAdapter> selector = BukkitAdapterCatalog.selector();
+        Map.of("1.21.11", "paper-authlib7", "26.1.2", "paper-authlib7", "26.2", "paper-authlib9",
+                "26.3", "paper-authlib10", "26.4", "paper-authlib10", "26.4.1", "paper-authlib10")
+                .forEach((version, adapterId) -> {
+                    ServerRuntimeIdentity identity = BukkitRuntimeDetector.detect("Canvas", version, true, true).identity();
+                    assertEquals(ServerRuntimeIdentity.ThreadingModel.REGIONIZED, identity.threadingModel());
+                    assertEquals(adapterId, selector.select(identity).load().id());
+                });
+        for (String version : new String[]{"1.20.1", "1.21.1", "26.1", "26.1.1", "26.4.2"}) {
+            assertFalse(selector.select(BukkitRuntimeDetector.detect("Canvas", version, true, true).identity()).supported());
+        }
+    }
+
+    @Test
+    void distinguishesCanvasFromUnknownForksWithoutPaperFallback() {
+        ExactAdapterSelector<BukkitNativeAdapter> selector = BukkitAdapterCatalog.selector();
+        for (String version : new String[]{"26.4", "26.4.1"}) {
+            ServerRuntimeIdentity identity = BukkitRuntimeDetector.detect(
+                    "Canvas", version + ".build.6-experimental", true, true).identity();
+            assertEquals(ServerRuntimeIdentity.Family.CANVAS, identity.family());
+            assertEquals("paper-authlib10", selector.select(identity).load().id());
+            assertFalse(BukkitRuntimeDetector.detect("Canvas", version, false, true).supported());
+            assertFalse(BukkitRuntimeDetector.detect("UnknownFork", version, false, true).supported());
+            assertFalse(BukkitRuntimeDetector.detect("UnknownFork", version, true, true).supported());
+            assertFalse(selector.select(BukkitRuntimeDetector.detect("Canvas", "26.4.2", true, true)
+                    .identity()).supported());
+        }
     }
 
     @Test

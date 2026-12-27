@@ -29,7 +29,8 @@ final class MinecraftServerList {
     static void merge(
             Path file,
             List<Map<String, String>> managedEntries,
-            Set<String> allManagedNames) {
+            Set<String> allManagedNames,
+            Map<String, Integer> retiredLoopbackPorts = [:]) {
         if (Files.isSymbolicLink(file)) throw new GradleException('Refusing linked Minecraft server list')
         NbtTag root = Files.isRegularFile(file) ? read(file) : emptyRoot()
         if (root.type != COMPOUND || !(root.value instanceof Map)) {
@@ -52,9 +53,9 @@ final class MinecraftServerList {
             if (name == null || !allManagedNames.contains(name)) return
             String ip = stringValue(tag, 'ip')
             boolean exact = managedEntries.any { it.name == name && it.ip == ip }
-            boolean generated = ip ==~ /(?:127\.0\.0\.1|localhost):[0-9]+/ &&
-                    stringValue(tag, 'nclskinsManaged') == name + '@' + ip
-            if (existingByName.containsKey(name) || (!exact && !generated)) {
+            boolean generated = generatedEntry(tag, name, ip)
+            boolean retired = retiredEndpoint(ip, retiredLoopbackPorts[name])
+            if (existingByName.containsKey(name) || (!exact && !generated && !retired)) {
                 throw new GradleException('Ambiguous managed Minecraft server list entry')
             }
             existingByName[name] = tag
@@ -83,6 +84,14 @@ final class MinecraftServerList {
         writeAtomic(file, root)
     }
 
+    private static boolean generatedEntry(NbtTag tag, String name, String ip) {
+        ip ==~ /(?:127\.0\.0\.1|localhost):[0-9]+/ && stringValue(tag, 'nclskinsManaged') == name + '@' + ip
+    }
+
+    private static boolean retiredEndpoint(String ip, Integer port) {
+        port != null && ip in ["127.0.0.1:${port}".toString(), "localhost:${port}".toString()]
+    }
+
     static List<Map<String, String>> entries(Path file) {
         NbtTag root = read(file)
         NbtTag servers = (root.value as Map<String, NbtTag>)['servers']
@@ -104,19 +113,23 @@ final class MinecraftServerList {
 
     static void writeAtomic(Path file, NbtTag root) {
         Files.createDirectories(file.parent)
-        Path temporary = file.resolveSibling(file.fileName.toString() + '.tmp')
-        temporary.withOutputStream { OutputStream raw ->
-            DataOutputStream output = new DataOutputStream(new BufferedOutputStream(raw))
-            output.writeByte(root.type)
-            writeString(output, '')
-            writePayload(output, root)
-            output.flush()
-        }
+        Path temporary = Files.createTempFile(file.parent, file.fileName.toString(), '.tmp')
         try {
-            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE,
-                    StandardCopyOption.REPLACE_EXISTING)
-        } catch (java.nio.file.AtomicMoveNotSupportedException ignored) {
-            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING)
+            temporary.withOutputStream { OutputStream raw ->
+                DataOutputStream output = new DataOutputStream(new BufferedOutputStream(raw))
+                output.writeByte(root.type)
+                writeString(output, '')
+                writePayload(output, root)
+                output.flush()
+            }
+            try {
+                Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING)
+            } catch (java.nio.file.AtomicMoveNotSupportedException ignored) {
+                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            Files.deleteIfExists(temporary)
         }
     }
 
