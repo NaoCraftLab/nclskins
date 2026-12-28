@@ -3,36 +3,60 @@ package com.naocraftlab.skins.server.plugin.bukkit;
 import com.naocraftlab.skins.server.plugin.common.ServerRuntimeIdentity;
 import org.bukkit.Bukkit;
 
+import java.lang.reflect.Modifier;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 
 final class BukkitRuntimeDetector {
+    static void verifyRegionSchedulerAbi(ClassLoader loader) throws ReflectiveOperationException {
+        Class<?> player = Class.forName("org.bukkit.entity.Player", false, loader);
+        Class<?> plugin = Class.forName("org.bukkit.plugin.Plugin", false, loader);
+        Class<?> scheduler = Class.forName("io.papermc.paper.threadedregions.scheduler.EntityScheduler", false, loader);
+        Class<?> task = Class.forName("io.papermc.paper.threadedregions.scheduler.ScheduledTask", false, loader);
+        requireInstanceMethod(player, "getScheduler", scheduler);
+        requireInstanceMethod(scheduler, "run", task, plugin, Consumer.class, Runnable.class);
+        requireInstanceMethod(scheduler, "runDelayed", task, plugin, Consumer.class, Runnable.class, long.class);
+    }
+
+    private static void requireInstanceMethod(Class<?> type, String name, Class<?> returns, Class<?>... parameters)
+            throws ReflectiveOperationException {
+        var method = type.getMethod(name, parameters);
+        if (Modifier.isStatic(method.getModifiers()) || method.getReturnType() != returns) {
+            throw new NoSuchMethodException(type.getName() + "#" + name);
+        }
+    }
     private BukkitRuntimeDetector() {
     }
 
     static Detection detect() {
-        String name = Bukkit.getName();
+        return detect(Bukkit.getName(), Bukkit.getBukkitVersion(),
+                classPresent("io.papermc.paper.threadedregions.RegionizedServer"),
+                classPresent("io.papermc.paper.configuration.GlobalConfiguration"));
+    }
+
+    static Detection detect(String name, String bukkitVersion, boolean regionized, boolean paperConfiguration) {
         String normalized = name.toLowerCase(Locale.ROOT);
-        ServerRuntimeIdentity.Family family;
-        if (classPresent("io.papermc.paper.threadedregions.RegionizedServer")) {
-            family = ServerRuntimeIdentity.Family.FOLIA;
-        } else if (normalized.contains("purpur")) {
-            family = ServerRuntimeIdentity.Family.PURPUR;
-        } else if (classPresent("io.papermc.paper.configuration.GlobalConfiguration")
-                || normalized.contains("paper")) {
-            family = ServerRuntimeIdentity.Family.PAPER;
-        } else if (normalized.contains("spigot")) {
-            family = ServerRuntimeIdentity.Family.SPIGOT;
-        } else if (normalized.contains("craftbukkit")) {
-            family = ServerRuntimeIdentity.Family.CRAFTBUKKIT;
-        } else {
+        ServerRuntimeIdentity.Family family = switch (normalized) {
+            case "canvas" -> ServerRuntimeIdentity.Family.CANVAS;
+            case "folia" -> ServerRuntimeIdentity.Family.FOLIA;
+            case "paper" -> ServerRuntimeIdentity.Family.PAPER;
+            case "purpur" -> ServerRuntimeIdentity.Family.PURPUR;
+            case "spigot" -> ServerRuntimeIdentity.Family.SPIGOT;
+            case "craftbukkit" -> ServerRuntimeIdentity.Family.CRAFTBUKKIT;
+            default -> null;
+        };
+        if (family == null) {
             return Detection.unsupported("unknown Bukkit-family runtime " + name);
         }
+        if (family == ServerRuntimeIdentity.Family.CANVAS && (!regionized || !paperConfiguration)) {
+            return Detection.unsupported("Canvas runtime topology mismatch");
+        }
         ServerRuntimeIdentity.ThreadingModel threading =
-                family == ServerRuntimeIdentity.Family.FOLIA
+                regionized
                         ? ServerRuntimeIdentity.ThreadingModel.REGIONIZED
                         : ServerRuntimeIdentity.ThreadingModel.CLASSIC;
-        String minecraftVersion = minecraftVersion(Bukkit.getBukkitVersion());
+        String minecraftVersion = minecraftVersion(bukkitVersion);
         try {
             return Detection.supported(new ServerRuntimeIdentity(
                     minecraftVersion, family, threading));

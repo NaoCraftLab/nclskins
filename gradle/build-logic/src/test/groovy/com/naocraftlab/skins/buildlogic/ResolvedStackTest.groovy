@@ -32,10 +32,10 @@ class ResolvedStackTest {
     @Test void refusesHiddenUpgradesAndMissingOrWrongCompileInputs() {
         Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')
         Map runtime = CatalogTools.compatibilityRuntime(target, '26.4')
-        List graph = ['net.fabricmc:fabric-loader:0.20.0', 'net.fabricmc.fabric-api:fabric-api:0.168.1+26.4',
+        List graph = ['net.fabricmc:fabric-loader:' + runtime.loaderVersion, 'net.fabricmc.fabric-api:fabric-api:' + runtime.apiVersion,
                       'com.google.code.gson:gson:2.15.0', 'io.github.llamalad7:mixinextras-fabric:0.5.5']
-        List files = [mod('fabricloader', '0.20.0'), mod('fabric-api', '0.168.1+26.4'),
-                      mod('modmenu', '22.0.0-alpha.8'), mod('yet_another_config_lib_v3', '3.9.11+26.4-fabric'),
+        List files = [mod('fabricloader', runtime.loaderVersion), mod('fabric-api', runtime.apiVersion),
+                      mod('modmenu', runtime.modMenuVersion), mod('yet_another_config_lib_v3', '3.9.12+26.4-fabric'),
                       mod('cpm', '0.6.28b'), mod('fancymenu', '3.11.3'), mod('waveycapes', '1.11.3')]
         ResolvedStack.verify(catalog, target, runtime, graph, files, true)
         graph.each { coordinate ->
@@ -50,17 +50,17 @@ class ResolvedStackTest {
         assertThrows(IllegalStateException) { ResolvedStack.verify(catalog, target, runtime, graph, files, true) }
         mod('fancymenu', '3.11.3')
         ResolvedStack.verify(catalog, target, runtime, graph, files, true)
-        archive('modmenu', 'fabric.mod.json', '{"id":"modmenu","version":"22.0.0-alpha.8"}')
+        archive('modmenu', 'fabric.mod.json', '{"id":"modmenu","version":"22.0.0-rc.1"}')
         assertThrows(IllegalStateException) { ResolvedStack.verify(catalog, target, runtime, graph, files, true) }
     }
 
     @Test void profileWithoutAnimationStateIsNotCompatibleEvenWhenCpmMetadataMatches() {
         Map target = CatalogTools.selectTarget(catalog, 'fabric-26.4')
         Map runtime = CatalogTools.compatibilityRuntime(target, '26.4')
-        List graph = ['net.fabricmc:fabric-loader:0.20.0', 'net.fabricmc.fabric-api:fabric-api:0.168.1+26.4',
+        List graph = ['net.fabricmc:fabric-loader:' + runtime.loaderVersion, 'net.fabricmc.fabric-api:fabric-api:' + runtime.apiVersion,
                       'com.google.code.gson:gson:2.15.0', 'io.github.llamalad7:mixinextras-fabric:0.5.5']
-        List files = [mod('fabricloader', '0.20.0'), mod('fabric-api', '0.168.1+26.4'),
-                      mod('modmenu', '22.0.0-alpha.8'), mod('yet_another_config_lib_v3', '3.9.11+26.4-fabric'),
+        List files = [mod('fabricloader', runtime.loaderVersion), mod('fabric-api', runtime.apiVersion),
+                      mod('modmenu', runtime.modMenuVersion), mod('yet_another_config_lib_v3', '3.9.12+26.4-fabric'),
                       mod('fancymenu', '3.11.3'), mod('waveycapes', '1.11.3')]
         File incompatible = archive('cpm', 'fabric.mod.json', '{"id":"cpm","version":"0.6.28b"}',
                 ['com/tom/cpm/client/PlayerProfile.class'])
@@ -272,7 +272,8 @@ class ResolvedStackTest {
         def neo = { id, version, classes -> archive(id, 'META-INF/neoforge.mods.toml',
                 '[[mods]]\nmodId="' + id + '"\nversion="' + version + '"', classes) }
         List base = [neo('neoforge', runtime.loaderVersion, []), archive('game', 'version.json', JsonOutput.toJson([id: game]))]
-        File sql = neo('sqlite_jdbc', '3.53.2.0+2026-06-06', ['org/sqlite/JDBC.class'])
+        String sqliteVersion = CatalogTools.optionalDevelopmentArtifact(catalog, target, 'sqlite_jdbc').version
+        File sql = neo('sqlite_jdbc', sqliteVersion, ['org/sqlite/JDBC.class'])
         File config = neo('yet_another_config_lib_v3', yacl, ['dev/isxander/yacl3/api/YetAnotherConfigLib.class'])
         def verify = { name, paths -> LaunchClasspath.verify(catalog, target, runtime, name, paths, [sql], false, [], config) }
         verify('runServer', base)

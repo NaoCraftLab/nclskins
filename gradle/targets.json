@@ -21,7 +21,8 @@
         "spigot": "bukkit-legacy-overlay",
         "paper": "paper-family-overlay",
         "purpur": "paper-family-overlay",
-        "folia": "paper-family-overlay"
+        "folia": "paper-family-overlay",
+        "canvas": "paper-family-overlay"
       },
       "proxies": {
         "velocity": "velocity-overlay",
@@ -720,7 +721,7 @@
         "neoforge": "[3.53.0.0,)"
       },
       "developmentVersions": {
-        "neoforge-26.4": "EEE7nXWy",
+        "neoforge-26.4": "Dp5AlTCK",
         "fabric-1.20.1": "EEE7nXWy",
         "forge-1.20.1": "EEE7nXWy",
         "fabric-1.21.1": "EEE7nXWy",
@@ -731,11 +732,23 @@
         "neoforge-26.1": "EEE7nXWy",
         "fabric-26.2": "EEE7nXWy",
         "neoforge-26.2": "EEE7nXWy",
-        "fabric-26.4": "EEE7nXWy",
+        "fabric-26.4": "Dp5AlTCK",
         "fabric-26.3": "EEE7nXWy",
         "neoforge-26.3": "EEE7nXWy"
       },
       "developmentArtifacts": {
+        "Dp5AlTCK": {
+          "coordinate": "maven.modrinth:bTTf2DEw:Dp5AlTCK",
+          "projectId": "bTTf2DEw",
+          "versionId": "Dp5AlTCK",
+          "version": "3.53.0.0+2026-04-14",
+          "fabricModId": "sqlite-jdbc",
+          "file": "sqlite-jdbc-3.53.0.0+2026-04-14-all.jar",
+          "size": 11979056,
+          "sha1": "a8ee4071f90cbac9692a980f4fb9b965fd44713f",
+          "sha512": "7a75f472f54842fca1eb592548a1c1247b02fe9c2d9912c53add2579b30a2fee30c038737550170264828a40a66a2e31cbaadfdad3a00cdd2e11681f75afa02e",
+          "declaredMinecraftMaximum": "26.1.2"
+        },
         "EEE7nXWy": {
           "coordinate": "maven.modrinth:bTTf2DEw:EEE7nXWy",
           "projectId": "bTTf2DEw",
@@ -779,7 +792,7 @@
         "neoforge-26.1": "3.9.5+26.1-neoforge",
         "fabric-26.2": "3.9.5+26.2-fabric",
         "neoforge-26.2": "3.9.5+26.2-neoforge",
-        "fabric-26.4": "3.9.11+26.4-fabric",
+        "fabric-26.4": "3.9.12+26.4-fabric",
         "fabric-26.3": "3.9.6+26.3-fabric",
         "neoforge-26.3": "3.9.7+26.3-neoforge",
         "neoforge-26.4": "3.9.12+26.4-neoforge"
@@ -853,12 +866,13 @@
     "compatibility": {
       "1.20.1": ["craftbukkit", "spigot", "paper", "purpur", "folia"],
       "1.21.1": ["paper", "purpur"],
-      "1.21.11": ["paper", "purpur", "folia"],
+      "1.21.11": ["paper", "purpur", "folia", "canvas"],
       "26.1.1": ["paper"],
-      "26.1.2": ["paper", "purpur", "folia"],
-      "26.2": ["paper", "purpur", "folia"],
-      "26.3": ["paper", "purpur", "folia"],
-      "26.4": ["paper", "purpur"]
+      "26.1.2": ["paper", "purpur", "folia", "canvas"],
+      "26.2": ["paper", "purpur", "folia", "canvas"],
+      "26.3": ["paper", "purpur", "folia", "canvas"],
+      "26.4": ["paper", "purpur", "canvas"],
+      "26.4.1": ["paper", "purpur", "canvas"]
     },
     "developmentCompatibility": {},
     "excluded": ["waterfall", "sponge", "geyser"],
@@ -926,7 +940,15 @@
     {"id":"bungeeguard-1.4.0","platform":"bungeeguard","version":"1.4.0","build":"1.4.0","channel":"STABLE","url":"https://github.com/lucko/BungeeGuard/releases/download/v1.4.0/BungeeGuard.jar","sha256":"f2f3a3df266b0d3cc241f67bf87d6cdb6f12ecd0d556bd8e07a5e58dcf7e1d47","javaRelease":17},
     {"id":"protocollib-5.4.0","platform":"protocollib","version":"5.4.0","build":"5.4.0","channel":"STABLE","url":"https://github.com/dmulloy2/ProtocolLib/releases/download/5.4.0/ProtocolLib.jar","sha256":"ee2e7ab9b5386f2d103081c4d108e61b1035df2ca692b53d6e2409fb1f5caccf","javaRelease":17},
     {"id":"paper-26.4","platform":"paper","version":"26.4","build":"53","channel":"ALPHA","url":"https://fill-data.papermc.io/v1/objects/1972d2686263cb3419436c0bf3f3a688c7ea870cd415afdee46acc6d52d0af58/paper-26.4-53.jar","sha256":"1972d2686263cb3419436c0bf3f3a688c7ea870cd415afdee46acc6d52d0af58","javaRelease":25},
-    {"id":"velocity-4.3.2-snapshot-54","platform":"velocity","version":"4.3.2-SNAPSHOT","build":"54","channel":"BETA","url":"https://fill-data.papermc.io/v1/objects/d6d54f838b19066b5093e001cd35f278041487e8e9a637f71cc518df0f28bd94/velocity-4.3.2-SNAPSHOT-54.jar","sha256":"d6d54f838b19066b5093e001cd35f278041487e8e9a637f71cc518df0f28bd94","javaRelease":25},
+    {"id":"paper-26.4.1","platform":"paper","version":"26.4.1","build":"91","channel":"BETA","url":"https://fill-data.papermc.io/v1/objects/c96f71504de828fc0faa5999668722d7b9c895959880eb29661a35916200ca8f/paper-26.4.1-91.jar","sha256":"c96f71504de828fc0faa5999668722d7b9c895959880eb29661a35916200ca8f","javaRelease":25},
+    {"id":"purpur-26.4.1","platform":"purpur","version":"26.4.1","build":"2669","channel":"ALPHA","url":"https://api.purpurmc.org/v2/purpur/26.4.1/2669/download","sha256":"4c6e57420e29dde177ce2650f1701d0e7c70a9849c263eff9a9c3f8e1939983d","javaRelease":25},
+    {"id":"canvas-1.21.11","platform":"canvas","version":"1.21.11","build":"794","channel":"STABLE","url":"https://jenkins.canvasmc.io/job/Canvas/794/artifact/canvas-server/build/libs/canvas-build.794.jar","sha256":"8b1443a57d55bb5b5aa85041acfaad67ecfdd3823c4869d478267bff5c5dff74","javaRelease":21},
+    {"id":"canvas-26.1.2","platform":"canvas","version":"26.1.2","build":"876","channel":"STABLE","url":"https://jenkins.canvasmc.io/job/Canvas/876/artifact/canvas-server/build/libs/canvas-build.876.jar","sha256":"f139a1f169f7177ced831ba92c688b9b249ff19e2310d7d68797fa8a4eaec279","javaRelease":25},
+    {"id":"canvas-26.2","platform":"canvas","version":"26.2","build":"994","channel":"STABLE","url":"https://jenkins.canvasmc.io/job/Canvas/994/artifact/canvas-server/build/libs/canvas-build.994.jar","sha256":"8c4e36c0545a4e8d3332c6c0d6dce922001fd986ff47deec4b93fd26ba0de2b2","javaRelease":25},
+    {"id":"canvas-26.3","platform":"canvas","version":"26.3","build":"1070","channel":"STABLE","url":"https://jenkins.canvasmc.io/job/Canvas/1070/artifact/canvas-server/build/libs/canvas-build.1070.jar","sha256":"f73b14965b411b75fd9de54c502af1d74178ffcb56d3a344fb43bb17cfb15276","javaRelease":25},
+    {"id":"canvas-26.4","platform":"canvas","version":"26.4","build":"1065","channel":"ALPHA","url":"https://jenkins.canvasmc.io/job/Canvas/1065/artifact/canvas-server/build/libs/canvas-build.1065.jar","sha256":"97f64a668f44a85a8d0a151ab38be12de25e9c9e5568f1fda1b3e7b0c1fc4a4c","javaRelease":25},
+    {"id":"canvas-26.4.1","platform":"canvas","version":"26.4.1","build":"1073","channel":"BETA","url":"https://jenkins.canvasmc.io/job/Canvas/1073/artifact/canvas-server/build/libs/canvas-build.1073.jar","sha256":"09278e4806809b5892197e41aca97b629551a7abddd1fb250da5cd1fbd377dc9","javaRelease":25},
+    {"id":"velocity-4.4.1-1","platform":"velocity","version":"4.4.1","build":"1","channel":"STABLE","url":"https://fill-data.papermc.io/v1/objects/b42e65870c967e066c4ec464fcebfa115658facb676e0cce6077116b094e0b78/velocity-4.4.1-1.jar","sha256":"b42e65870c967e066c4ec464fcebfa115658facb676e0cce6077116b094e0b78","javaRelease":25},
     {"id":"buildtools-200","platform":"buildtools","version":"1.20.1","build":"200","channel":"STABLE","url":"https://hub.spigotmc.org/jenkins/job/BuildTools/200/artifact/target/BuildTools.jar","sha256":"b61fa90158f594ee95bea1a27399eb64d439b4c8ae9345bd4476a02ce49b06ff","javaRelease":17}
   ],
   "serverPluginTopologies": [
@@ -953,7 +975,6 @@
     {"id":"26.1.1-paper-velocity","minecraft":"26.1.1","kernel":"paper","mode":"velocity","ports":{"proxy":26026,"lobby":26027,"target":26028},"dependencies":["velocity"],"proxyRuntime":"velocity-4.2.0-30"},
     {"id":"26.1.2-paper-velocity","minecraft":"26.1.2","kernel":"paper","mode":"velocity","ports":{"proxy":26029,"lobby":26030,"target":26031},"dependencies":["velocity"],"proxyRuntime":"velocity-4.2.0-30"},
     {"id":"26.2-paper-velocity","minecraft":"26.2","kernel":"paper","mode":"velocity","ports":{"proxy":26032,"lobby":26033,"target":26034},"dependencies":["velocity"],"proxyRuntime":"velocity-4.2.0-30"},
-    {"id":"1.20.1-spigot-bungeecord","minecraft":"1.20.1","kernel":"spigot","mode":"bungeecord","ports":{"proxy":26035,"lobby":26036,"target":26037},"dependencies":["bungeecord","bungeeguard","protocollib"],"proxyRuntime":"bungeecord-2096"},
     {"id":"1.20.1-paper-bungeecord","minecraft":"1.20.1","kernel":"paper","mode":"bungeecord","ports":{"proxy":26038,"lobby":26039,"target":26040},"dependencies":["bungeecord","bungeeguard"],"proxyRuntime":"bungeecord-2096"},
     {"id":"1.21.1-paper-bungeecord","minecraft":"1.21.1","kernel":"paper","mode":"bungeecord","ports":{"proxy":26041,"lobby":26042,"target":26043},"dependencies":["bungeecord","bungeeguard"],"proxyRuntime":"bungeecord-2096"},
     {"id":"1.21.11-paper-bungeecord","minecraft":"1.21.11","kernel":"paper","mode":"bungeecord","ports":{"proxy":26044,"lobby":26045,"target":26046},"dependencies":["bungeecord","bungeeguard"],"proxyRuntime":"bungeecord-2096"},
@@ -966,8 +987,17 @@
       {"id":"26.3-purpur-standalone","minecraft":"26.3","kernel":"purpur","mode":"standalone","ports":{"server":26063},"dependencies":[]},
       {"id":"26.3-folia-standalone","minecraft":"26.3","kernel":"folia","mode":"standalone","ports":{"server":26064},"dependencies":[]},
     {"id":"26.4-paper-standalone","minecraft":"26.4","kernel":"paper","mode":"standalone","ports":{"server":26065},"dependencies":[]},
-    {"id":"26.4-paper-velocity","minecraft":"26.4","kernel":"paper","mode":"velocity","ports":{"proxy":26066,"lobby":26067,"target":26068},"dependencies":["velocity"],"proxyRuntime":"velocity-4.3.2-snapshot-54"},
-    {"id":"26.4-purpur-standalone","minecraft":"26.4","kernel":"purpur","mode":"standalone","ports":{"server":26069},"dependencies":[]}
+    {"id":"26.4-paper-velocity","minecraft":"26.4","kernel":"paper","mode":"velocity","ports":{"proxy":26066,"lobby":26067,"target":26068},"dependencies":["velocity"],"proxyRuntime":"velocity-4.4.1-1"},
+    {"id":"26.4-purpur-standalone","minecraft":"26.4","kernel":"purpur","mode":"standalone","ports":{"server":26069},"dependencies":[]},
+    {"id":"26.4-canvas-standalone","minecraft":"26.4","kernel":"canvas","mode":"standalone","ports":{"server":26079},"dependencies":[]},
+    {"id":"26.4.1-paper-standalone","minecraft":"26.4.1","kernel":"paper","mode":"standalone","ports":{"server":26093},"dependencies":[]},
+    {"id":"26.4.1-paper-velocity","minecraft":"26.4.1","kernel":"paper","mode":"velocity","ports":{"proxy":26094,"lobby":26095,"target":26096},"dependencies":["velocity"],"proxyRuntime":"velocity-4.4.1-1"},
+    {"id":"26.4.1-purpur-standalone","minecraft":"26.4.1","kernel":"purpur","mode":"standalone","ports":{"server":26100},"dependencies":[]},
+    {"id":"26.4.1-canvas-standalone","minecraft":"26.4.1","kernel":"canvas","mode":"standalone","ports":{"server":26107},"dependencies":[]},
+    {"id":"1.21.11-canvas-standalone","minecraft":"1.21.11","kernel":"canvas","mode":"standalone","ports":{"server":26121},"dependencies":[]},
+    {"id":"26.1.2-canvas-standalone","minecraft":"26.1.2","kernel":"canvas","mode":"standalone","ports":{"server":26122},"dependencies":[]},
+    {"id":"26.2-canvas-standalone","minecraft":"26.2","kernel":"canvas","mode":"standalone","ports":{"server":26123},"dependencies":[]},
+    {"id":"26.3-canvas-standalone","minecraft":"26.3","kernel":"canvas","mode":"standalone","ports":{"server":26124},"dependencies":[]}
    ],
   "baseBundles": [
     "cpm-client","fancymenu-actions","portable-common", "config-screen-common", "canonical-resources", "mojang-collections-resources"],
@@ -2206,7 +2236,7 @@
         "buildJdk": 25
       },
       "development": {
-        "serverPort": 25565
+        "serverPort": 25585
       },
       "gradleFamily": "modern",
       "sourceLayout": "single",
@@ -3140,11 +3170,13 @@
       },
       "loader": {
         "id": "fabric",
-        "version": "0.20.0",
+        "version": "0.20.1",
+        "minimumVersion": "0.20.0",
         "predicate": ">=0.20.0",
-        "apiVersion": "0.168.1+26.4",
+        "apiVersion": "0.169.3+26.4",
+        "minimumApiVersion": "0.168.1+26.4",
         "apiPredicate": ">=0.168.1+26.4",
-        "modMenuVersion": "22.0.0-alpha.8",
+        "modMenuVersion": "22.0.0-rc.1",
         "gsonVersion": "2.15.0",
         "mixinExtrasVersion": "0.5.5"
       },
@@ -3157,19 +3189,11 @@
         "serverPort": 25581
       },
       "compatibility": {
-        "minecraftVersions": ["26.4"],
-        "loaderVersions": {"26.4": "0.20.0"},
-        "serverPorts": {"26.4": 25581},
-        "developmentRuntimes": [
-          {
-            "minecraftVersion": "26.4.1-rc-1",
-            "runtimeVersion": "26.4.1-rc.1",
-            "loaderVersion": "0.20.0",
-            "apiVersion": "0.169.3+26.4.1",
-            "serverPort": 25583,
-            "standalone": true
-          }
-        ]
+        "minecraftVersions": ["26.4", "26.4.1"],
+        "loaderVersions": {"26.4": "0.20.1", "26.4.1": "0.20.1"},
+        "apiVersions": {"26.4": "0.169.3+26.4", "26.4.1": "0.169.5+26.4.1"},
+        "modMenuVersions": {"26.4": "22.0.0-rc.1", "26.4.1": "22.0.0-rc.2"},
+        "serverPorts": {"26.4": 25581, "26.4.1": 25583}
       },
       "gradleFamily": "modern",
       "sourceLayout": "single",
@@ -3249,7 +3273,8 @@
       },
       "loader": {
         "id": "neoforge",
-        "version": "26.4.0.0-beta",
+        "version": "26.4.0.19-beta",
+        "minimumVersion": "26.4.0.0-beta",
         "predicate": "[26.4.0.0-beta,)",
         "apiVersion": null,
         "apiPredicate": null,
@@ -3264,6 +3289,11 @@
       },
       "development": {
         "serverPort": 25582
+      },
+      "compatibility": {
+        "minecraftVersions": ["26.4", "26.4.1"],
+        "loaderVersions": {"26.4": "26.4.0.19-beta", "26.4.1": "26.4.1.0-beta"},
+        "serverPorts": {"26.4": 25582, "26.4.1": 25584}
       },
       "gradleFamily": "modern",
       "sourceLayout": "single",

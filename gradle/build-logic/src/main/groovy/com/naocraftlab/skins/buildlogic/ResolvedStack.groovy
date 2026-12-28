@@ -32,7 +32,8 @@ final class ResolvedStack {
             if (compile) required['io.github.llamalad7:mixinextras-neoforge'] = loader.mixinExtrasVersion
         }
         required.each { module, version -> CompatibilityHarness.requireComponent(graph, module, version) }
-        Map selected = ['maven.modrinth:modmenu': loader.modMenuVersion,
+        String modMenuVersion = runtime.modMenuVersion ?: loader.modMenuVersion
+        Map selected = ['maven.modrinth:modmenu': modMenuVersion,
                         'dev.isxander:yet-another-config-lib': optional[YACL].versions[yacl],
                         'maven.modrinth:Wq5SjeWM': optional.fancymenu.versions[fancy],
                         ('maven.modrinth:' + optional.waveycapes.projectId): optional.waveycapes.artifacts[wavey].versionId,
@@ -44,7 +45,7 @@ final class ResolvedStack {
         selected['io.github.llamalad7:mixinextras-' + family] = loader.mixinExtrasVersion
         if (family == 'forge') selected['io.github.llamalad7:mixinextras-common'] = catalog.plugins.mixinExtras
         if (!compile && graph.any { String coordinate ->
-            coordinate.startsWith('maven.modrinth:') && coordinate != 'maven.modrinth:modmenu:' + loader.modMenuVersion
+            coordinate.startsWith('maven.modrinth:') && coordinate != 'maven.modrinth:modmenu:' + modMenuVersion
         }) throw new IllegalStateException('Unexpected optional module in resolved runtime')
         selected.each { module, version ->
             if (graph.any { it.startsWith(module + ':') }) CompatibilityHarness.requireComponent(graph, module, version)
@@ -72,7 +73,7 @@ final class ResolvedStack {
         Map expected = [(family == 'fabric' ? 'fabricloader' : family): runtime.loaderVersion]
         if (family == 'fabric') {
             expected['fabric-api'] = runtime.apiVersion
-            if (!runtime.standalone) expected.modmenu = loader.modMenuVersion
+            if (!runtime.standalone) expected.modmenu = modMenuVersion
         }
         if (versions.containsKey('mixinextras')) expected.mixinextras = loader.mixinExtrasVersion
         if (compile) {

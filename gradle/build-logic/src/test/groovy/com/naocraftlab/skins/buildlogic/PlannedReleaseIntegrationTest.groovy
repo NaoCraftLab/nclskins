@@ -242,9 +242,9 @@ final class PlannedReleaseIntegrationTest {
             if (fresh) {
                 assertEquals(expectedIds, plan.buildTargetIds)
                 Map fabricFinal = plan.components.find { it.id == 'fabric-26.4' }
-                assertEquals(['26.4'], fabricFinal.gameVersions)
+                assertEquals(['26.4', '26.4.1'], fabricFinal.gameVersions)
                 if (!localNoTag) {
-                    ['26.4', 'Fabric', 'Java 25'].each { String missing ->
+                    ['26.4', '26.4.1', 'Fabric', 'Java 25'].each { String missing ->
                         platform.unavailableCurseForgeTag = missing
                         assertEquals('fabric-26.4: platform game version or loader is not available',
                                 assertThrows(IllegalStateException) {
@@ -375,9 +375,9 @@ final class PlannedReleaseIntegrationTest {
             assertEquals(fresh ? expectedIds.size() + 1 : replacePlugin ? 2 : 1, githubPlan.actions.count { it.action == 'upload' })
             if (fresh) {
                 Map fabricFinal = manifest.targets.find { it.id == 'fabric-26.4' }
-                assertEquals(['26.4'], fabricFinal.gameVersions)
-                assertEquals(['26.4'], PublicationSupport.modrinthMetadata(manifest, fabricFinal).game_versions)
-                assertEquals(['26.4', 'Fabric', 'Client', 'Server', 'Java 25'],
+                assertEquals(['26.4', '26.4.1'], fabricFinal.gameVersions)
+                assertEquals(['26.4', '26.4.1'], PublicationSupport.modrinthMetadata(manifest, fabricFinal).game_versions)
+                assertEquals(['26.4', '26.4.1', 'Fabric', 'Client', 'Server', 'Java 25'],
                         PublicationSupport.curseForgeMetadata(manifest, fabricFinal).gameVersionNames)
                 assertTrue(manifest.prerelease)
                 assertEquals('beta', manifest.channel)
@@ -477,7 +477,7 @@ final class PlannedReleaseIntegrationTest {
         List<String> requests = []
         String unavailableCurseForgeTag
         private static final List<String> FINAL_GAMES = ['1.20.1', '1.21.1', '1.21.11',
-                '26.1', '26.1.1', '26.1.2', '26.2', '26.3', '26.4']
+                '26.1', '26.1.1', '26.1.2', '26.2', '26.3', '26.4', '26.4.1']
 
         @Override String requireSecret(String name) { secretCalls++; 'fixture-secret' }
 

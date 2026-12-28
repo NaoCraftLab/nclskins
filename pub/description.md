@@ -4,7 +4,7 @@
 
 **Mod overview (Russian, English, German, and Ukrainian dubbing)**
 
-[![NCL Skins overview](https://img.youtube.com/vi/NwiXHtG04e4/maxresdefault.jpg)](https://www.youtube.com/watch?v=NwiXHtG04e4)
+<iframe src="https://www.youtube.com/embed/NwiXHtG04e4" width="560" height="315" title="Full NCL Skins overview" allowfullscreen></iframe>
 
 Managing your appearance in Minecraft should feel as natural as everything else in the game. NCL Skins brings skins, Classic and Slim models, capes, outer-layer settings, and saved looks together in one built-in gallery. With Customizable Player Models installed, you can use custom character models too.
 

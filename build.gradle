@@ -61,8 +61,10 @@ if (System.getenv('NCLSKINS_EVENT_ROOT') == rootDir.canonicalPath &&
 
 tasks.register('clean', Delete) {
     group = 'build'
-    description = 'Deletes root build outputs without touching target, run, or authored inputs.'
+    description = 'Deletes root, subproject and target build outputs without touching run or authored inputs.'
+    dependsOn subprojects.collect { "${it.path}:clean".toString() }
     delete layout.buildDirectory
+    delete providers.provider { TargetCleanOutputs.find(rootDir.toPath()) }
 }
 
 allprojects {

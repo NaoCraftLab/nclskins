@@ -80,6 +80,9 @@ final class ServerPluginRuntimeSupport {
                 result["${role}/config/paper-global.yml"] = velocityPaperGlobal(velocitySecret)
             }
         } else {
+            if (mergedPaperConfiguration(topology)) {
+                throw new IllegalArgumentException("${topology.id}: BungeeGuard cannot initialize on this Paper family")
+            }
             result['proxy/config.yml'] = bungeeConfig(topology)
             result['proxy/plugins/BungeeGuard/token.yml'] = "token: '${bungeeToken}'\n"
             ['lobby', 'target'].each { String role ->
@@ -223,7 +226,7 @@ try = ["lobby"]
     }
 
     private static boolean mergedPaperConfiguration(Map topology) {
-        topology.kernel == 'paper' && topology.minecraft == '26.4'
+        topology.kernel in ['paper', 'purpur', 'canvas'] && topology.minecraft in ['26.4', '26.4.1']
     }
 
     private static String bungeeConfig(Map topology) {

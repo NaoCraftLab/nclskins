@@ -83,7 +83,7 @@ final class CompatibilityHarness {
             RunDirectorySupport.prepareTargetServer(root, catalog, target, minecraftVersion)
             new File(gameDirectory, 'logs/latest.log').delete()
         } else if (!dryRun) {
-            RunDirectorySupport.prepareClients(root, catalog, minecraftVersion)
+            RunDirectorySupport.prepareClient(root, catalog, target, minecraftVersion, kind)
         }
         File wrapper = TargetRuntime.wrapper(root, catalog, target)
         List<String> command = [
@@ -95,6 +95,7 @@ final class CompatibilityHarness {
                 '--project-cache-dir',
                 new File(root, ".gradle/workspaces/${workspace(target, minecraftVersion, kind)}").absolutePath,
                 kind == 'LicensedClient' ? 'runClientLicensed' : "run${kind}".toString()]
+        if (result.patchedClient) command.add('-PnclskinsPatchedClient=true')
         if (developmentLogging) command.add('-PnclskinsDevLogging=true')
         if (kind == 'Server' && target.loader.id == 'fabric') {
             command.add("--args=--nogui --port ${result.serverPort}".toString())
@@ -123,15 +124,12 @@ final class CompatibilityHarness {
                 'org.gradle.jvmargs=-Xmx2G -Dfile.encoding=UTF-8\norg.gradle.configuration-cache=false\n',
                 StandardCharsets.UTF_8.name())
         File wrapper = TargetRuntime.wrapper(root, catalog, target)
-        execute(
-                [wrapper.absolutePath, '-p', harness.absolutePath, '--no-daemon',
+        List<String> resolveCommand = [wrapper.absolutePath, '-p', harness.absolutePath, '--no-daemon',
                  "-PnclskinsBuildLogicWorkspace=${workspace(target, minecraftVersion, kind)}".toString(),
                  '--project-cache-dir',
                  new File(root, ".gradle/workspaces/${workspace(target, minecraftVersion, kind)}").absolutePath,
-                 'resolveCompatibilityRuntime'],
-                root,
-                target,
-                "compatibility ${minecraftVersion} resolution")
+                 'resolveCompatibilityRuntime']
+        execute(resolveCommand, root, target, "compatibility ${minecraftVersion} resolution")
         File classpathFile = new File(harness, 'runtime-classpath.txt')
         if (!classpathFile.isFile() || classpathFile.text.isBlank()) {
             throw new IllegalStateException("${target.id}: compatibility ${minecraftVersion} produced no runtime classpath")
@@ -156,13 +154,26 @@ final class CompatibilityHarness {
             ResolvedStack.verifyApiModules(graph, apiModules, false)
         }
         List optional = runtime.standalone ? [] : verifyClientArtifacts(catalog, target, minecraftVersion, clientClasspathFile)
+        boolean patchedClient = !runtime.standalone && target.loader.id == 'neoforge' &&
+                target.minecraft.version in ['26.2', '26.3', '26.4']
+        if (patchedClient) {
+            List<File> copies = ['sqlite', 'yacl'].collect { new File(harness, "patched-client/${it}.jar") }
+            NeoForgeRuntimeMetadata.patchSqlite(optional[0].toPath(), copies[0].toPath())
+            NeoForgeRuntimeMetadata.patchYacl(optional[1].toPath(), copies[1].toPath(),
+                    CatalogTools.optionalDependencyVersion(catalog, target, 'yet_another_config_lib_v3'),
+                    runtime.minecraftVersion.toString(), runtime.loaderVersion.toString())
+            execute(resolveCommand + ['-PnclskinsPatchedClient=true'], root, target,
+                    "compatibility ${minecraftVersion} patched classpath resolution")
+            optional = copies*.canonicalFile
+        }
         ['runClient', 'runClientLicensed', 'runServer'].each { name ->
             List paths = new File(harness, name + '-classpath.txt').readLines('UTF-8').collect { new File(it).canonicalFile }
             if (paths.count { it == production.canonicalFile } != 1 ||
                     (name != 'runServer' && !paths.containsAll(optional))) {
                 throw new IllegalStateException("${target.id}: incomplete ${name} classpath")
             }
-            LaunchClasspath.verify(catalog, target, runtime, name, paths, optional.take(1), true, apiModules)
+            LaunchClasspath.verify(catalog, target, runtime, name, paths, optional.take(1), true,
+                    apiModules, patchedClient ? optional[1] : null)
         }
         Map abi = CatalogTools.loadJson(new File(root, 'gradle/abi-fingerprints.json'))
         File javap = new File(TargetRuntime.resolveJavaHome(target.java.buildJdk as int), 'bin/javap')
@@ -172,7 +183,7 @@ final class CompatibilityHarness {
         if (before != after) {
             throw new IllegalStateException("${target.id}: production JAR changed during compatibility resolution")
         }
-        runtime + [directory: harness, sha256: after]
+        runtime + [directory: harness, sha256: after, patchedClient: patchedClient]
     }
 
     static void verifyFabricClasspath(List<File> files, List<String> graph, Map runtime, File production) {
@@ -326,12 +337,13 @@ dependencies {
     minecraft 'com.mojang:minecraft:${runtime.minecraftVersion}'
     implementation 'net.fabricmc:fabric-loader:${runtime.loaderVersion}'
     implementation 'net.fabricmc.fabric-api:fabric-api:${runtime.apiVersion}'
-    ${runtime.standalone ? '' : "localRuntime 'maven.modrinth:modmenu:${target.loader.modMenuVersion}'"}
+    ${runtime.standalone ? '' : "localRuntime 'maven.modrinth:modmenu:${runtime.modMenuVersion ?: target.loader.modMenuVersion}'"}
     localRuntime 'net.covers1624:DevLogin:${catalog.plugins.devLogin}'
     ${optional}
     runtimeOnly files('${escapedJar}')
 }
 tasks.matching { it.name in ['runClient', 'runClientLicensed'] }.configureEach {
+    systemProperty 'nclskins.devDataRoot', new File(System.getProperty('user.home'), 'Applications/nclskins').absolutePath
     classpath(nclskinsClientOptionalRuntime)
 }
 apply from: '${launchScript}'
@@ -408,7 +420,12 @@ dependencies {
     ${optional}
 }
 tasks.matching { it.name in ['runClient', 'runClientLicensed'] }.configureEach {
-    classpath(nclskinsClientOptionalRuntime)
+    systemProperty 'nclskins.devDataRoot', new File(System.getProperty('user.home'), 'Applications/nclskins').absolutePath
+    if (providers.gradleProperty('nclskinsPatchedClient').getOrElse('false') == 'true') {
+        classpath(files('patched-client/sqlite.jar', 'patched-client/yacl.jar'))
+    } else {
+        classpath(nclskinsClientOptionalRuntime)
+    }
 }
 apply from: '${launchScript}'
 tasks.register('resolveCompatibilityRuntime') {

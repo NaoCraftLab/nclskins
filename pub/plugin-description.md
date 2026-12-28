@@ -4,7 +4,7 @@
 
 **Full overview (English, German, Russian, and Ukrainian dubbing)**
 
-[![Full NCL Skins overview](https://img.youtube.com/vi/NwiXHtG04e4/maxresdefault.jpg)](https://www.youtube.com/watch?v=NwiXHtG04e4)
+<iframe src="https://www.youtube.com/embed/NwiXHtG04e4" width="560" height="315" title="Full NCL Skins overview" allowfullscreen></iframe>
 
 NCL Skins Plugin is the server companion for the NCL Skins client mod, letting other players see appearance changes without reconnecting. It supports official Minecraft skin and cape updates, as well as changes from other providers used by the player, including OptiFine and SkinMC, even when their Minecraft profile has not changed.
 
@@ -33,12 +33,13 @@ One universal JAR contains separate entrypoints for Bukkit-family servers, Veloc
 |---|---|---|---|
 | 1.20.1 | CraftBukkit, Spigot, Paper, Purpur, Folia | Paper, Purpur, Folia | Spigot, Paper, Purpur, Folia |
 | 1.21.1 | Paper, Purpur | Paper, Purpur | Paper, Purpur |
-| 1.21.11 | Paper, Purpur, Folia | Paper, Purpur, Folia | Paper, Purpur, Folia |
+| 1.21.11 | Paper, Purpur, Folia, Canvas | Paper, Purpur, Folia, Canvas | Paper, Purpur, Folia, Canvas |
 | 26.1.1 | Paper | Paper | Paper |
-| 26.1.2 | Paper, Purpur, Folia | Paper, Purpur, Folia | Paper, Purpur, Folia |
-| 26.2 | Paper, Purpur, Folia | Paper, Purpur, Folia | Paper, Purpur, Folia |
-| 26.3 | Paper, Purpur, Folia | Paper, Purpur, Folia| Paper, Purpur, Folia|
-| 26.4 | Paper, Purpur | Paper, Purpur | – |
+| 26.1.2 | Paper, Purpur, Folia, Canvas | Paper, Purpur, Folia, Canvas | Paper, Purpur, Folia, Canvas |
+| 26.2 | Paper, Purpur, Folia, Canvas | Paper, Purpur, Folia, Canvas | Paper, Purpur, Folia, Canvas |
+| 26.3 | Paper, Purpur, Folia, Canvas | Paper, Purpur, Folia, Canvas | Paper, Purpur, Folia, Canvas |
+| 26.4 | Paper, Purpur, Canvas | Paper, Purpur, Canvas | – |
+| 26.4.1 | Paper, Purpur, Canvas | Paper, Purpur, Canvas | – |
 
 The plugin version combines a base version and a build number. For example, in `1.0.0.2`, `1.0.0` is the base version and `2` is the build number. The plugin's base version identifies the NCL Skins mod version that introduced its client-server protocol. Later mod versions remain compatible until that protocol changes. When that happens, the new plugin's base version will match the mod version that introduces the change. Compatibility with older mod versions is not guaranteed. Additional plugin builds that add support for newer Minecraft versions do not change which mod versions are compatible.
 
@@ -46,7 +47,7 @@ The plugin version combines a base version and a build number. For example, in `
 
 | Platform | Location | Available settings |
 |---|---|---|
-| CraftBukkit, Spigot, Paper, Purpur, Folia | `plugins/NCLSkinsPlugin/nclskins-server.json5` | Appearance refresh without reconnecting, trust for verified proxy forwarding, concurrent profile lookups, average request rate, and maximum short-term burst |
+| CraftBukkit, Spigot, Paper, Purpur, Folia, Canvas | `plugins/NCLSkinsPlugin/nclskins-server.json5` | Appearance refresh without reconnecting, trust for verified proxy forwarding, concurrent profile lookups, average request rate, and maximum short-term burst |
 | Velocity, BungeeCord | NCL Skins Plugin has no separate configuration file on the proxy | The plugin works without configuration. Configure the applicable verified forwarding mechanism described below on the proxy and backend servers |
 
 The standalone or backend server configuration is created automatically after the first startup. For a proxy network, set `realtimeRefresh.trustedProxyForwarding: true` on every backend server. Changes take effect after a server restart.

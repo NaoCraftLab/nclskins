@@ -12,7 +12,14 @@ Publication references for the additions retrieved on 2026-09-29:
 - `assets/mojang_account_events/textures/entity/cape/twisted.png`: https://www.minecraft.net/en-us/article/minecraft-dungeons-ii-capes-promos
 - `assets/mojang_account_events/textures/entity/cape/aurora.png`: https://www.minecraft.net/en-us/redeem
 
+Snowball Showdown: https://www.minecraft.net/en-us/article/snowball-showdown
+
 Included PNG SHA-256 values and official source references:
+
+- `textures/entity/cape/pounce.png`: https://textures.minecraft.net/texture/68132f1cd400305b4f8e96657cafb8b3449aefd22cb543061a9854c80a9b51e0; SHA-256 `f9c71df31b9a9a7df09d9b9d3b46cf8158c19a1e2238b716d4dea3c9ffabeeae`
+- `textures/entity/cape/winter_wings.png`: https://textures.minecraft.net/texture/1c4803aeca9de2a7a493a400313d084db932e2a5f512461cbc2e5586850b55a0; SHA-256 `9a5945ed592de7481201036584d2e72bae937c66813b83615be18ac0a6538692`
+- `textures/entity/cape/cold_shoulder.png`: https://textures.minecraft.net/texture/55032453be4d78f15d16b12c39147fbf904a25c026e977173eb16d095d81eb9b; SHA-256 `059e2b1a49ee3ce115ade2a58210a5a864cf882987d536ef8b6c6f291052bad0`
+- `textures/entity/cape/avalanche.png`: https://textures.minecraft.net/texture/c275a6908ba69d659dbe4bfbb238d976b49f466c5147942a14c1b11e3360f77a; SHA-256 `e49a6353eaa3e7e2c4dcf08176a7cfdbee644e5c0af90c0bf1497b83dadaae6c`
 
 ```text
 textures/entity/cape/snow_golem.png           8ceca07cadf7ab8ece2cb9506f440ea3c69c28f6e0aec1c01b7c0e995ab40295  cdn:8ceca07cadf7ab8ece2cb9506f440ea3c69c28f6e0aec1c01b7c0e995ab40295

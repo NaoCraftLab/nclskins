@@ -32,7 +32,9 @@ public final class ClientCompositionRoot {
                 Json5ConfigurationRepository.bundled(configurationDirectory));
         ClientConfiguration initial = store.loadClient();
         Path defaultRoot = NclSkinsStorage.defaultRoot();
-        return new ClientConfigurationService(store, initial, initial.dataRoot(defaultRoot), defaultRoot);
+        String developmentRoot = System.getProperty("nclskins.devDataRoot", "");
+        Path activeRoot = developmentRoot.isBlank() ? initial.dataRoot(defaultRoot) : Path.of(developmentRoot);
+        return new ClientConfigurationService(store, initial, activeRoot, defaultRoot);
     }
 
     public static <C> ClientApplicationHost<C> createApplication(

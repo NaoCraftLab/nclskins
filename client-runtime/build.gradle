@@ -6,6 +6,8 @@ def targetCatalog = rootProject.extensions.extraProperties.get('nclskinsTargetCa
 def gsonMinimum = targetCatalog.gsonCompatibility.minimum.toString()
 def gsonMaximum = targetCatalog.gsonCompatibility.maximum.toString()
 
+sourceSets.test.resources.srcDir(rootProject.file('compat/resources/canonical/src/main/resources'))
+
 dependencies {
     api project(':core')
     api project(':client-contract')

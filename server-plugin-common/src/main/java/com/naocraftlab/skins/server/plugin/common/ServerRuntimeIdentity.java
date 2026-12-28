@@ -15,8 +15,8 @@ public record ServerRuntimeIdentity(
         }
         Objects.requireNonNull(family, "family");
         Objects.requireNonNull(threadingModel, "threadingModel");
-        if ((family == Family.FOLIA) != (threadingModel == ThreadingModel.REGIONIZED)) {
-            throw new IllegalArgumentException("Only Folia uses the regionized threading model");
+        if ((family == Family.FOLIA || family == Family.CANVAS) != (threadingModel == ThreadingModel.REGIONIZED)) {
+            throw new IllegalArgumentException("Threading model does not match the runtime family");
         }
     }
 
@@ -25,7 +25,8 @@ public record ServerRuntimeIdentity(
         SPIGOT,
         PAPER,
         PURPUR,
-        FOLIA;
+        FOLIA,
+        CANVAS;
 
         public String id() {
             return name().toLowerCase(Locale.ROOT);

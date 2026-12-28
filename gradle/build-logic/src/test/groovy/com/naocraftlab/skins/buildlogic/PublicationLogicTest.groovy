@@ -622,8 +622,10 @@ final class PublicationLogicTest {
                 'bukkit', 'spigot', 'paper', 'purpur', 'folia',
                 'velocity', 'bungeecord'
         ], AssembleReleaseTask.serverPluginLoaders(catalog.serverPlugin.compatibility as Map))
+        assertEquals(['paper', 'velocity', 'bungeecord'],
+                AssembleReleaseTask.serverPluginLoaders(['26.4': ['canvas']]))
         assertEquals([
-                '1.20.1', '1.21.1', '1.21.11', '26.1.1', '26.1.2', '26.2', '26.3', '26.4'
+                '1.20.1', '1.21.1', '1.21.11', '26.1.1', '26.1.2', '26.2', '26.3', '26.4', '26.4.1'
         ], AssembleReleaseTask.serverPluginGameVersions(catalog))
         assertEquals([17, 21, 25], AssembleReleaseTask.serverPluginJavaReleases(catalog))
     }
@@ -1349,8 +1351,8 @@ final class PublicationLogicTest {
     }
 
     @ParameterizedTest
-    @CsvSource(['fabric-1.20.1,1.20.1,17', 'fabric-26.4,26.4,25'])
-    void curseForgeUploadSendsProductionThenSourcesChild(String id, String game, int javaRelease) {
+    @CsvSource(['fabric-1.20.1,1.20.1,17', 'fabric-26.4,26.4+26.4.1,25'])
+    void curseForgeUploadSendsProductionThenSourcesChild(String id, String games, int javaRelease) {
         HttpServer server = HttpServer.create(new InetSocketAddress('127.0.0.1', 0), 0)
         List<String> authentication = new CopyOnWriteArrayList<>()
         List<String> requests = new CopyOnWriteArrayList<>()
@@ -1378,7 +1380,7 @@ final class PublicationLogicTest {
                     manifest, target, sources, '101', 'curse-upload-token'))
             assertEquals(['curse-upload-token', 'curse-upload-token'], authentication)
             assertEquals(2, requests.size())
-            String expectedTags = JsonOutput.toJson([game, 'Fabric', 'Client', 'Server', "Java ${javaRelease}"])
+            String expectedTags = JsonOutput.toJson(games.split('\\+').toList() + ['Fabric', 'Client', 'Server', "Java ${javaRelease}"])
             assertTrue(requests[0].contains('"gameVersionNames":' + expectedTags))
             assertTrue(requests[0].contains("filename=\"${artifact.name}\""))
             assertFalse(requests[0].contains(target.sourcesAsset.file.toString()))

@@ -2,6 +2,7 @@ package com.naocraftlab.skins.buildlogic
 
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
+import groovy.xml.XmlSlurper
 import org.gradle.api.GradleException
 import org.junit.jupiter.api.Test
 
@@ -21,6 +22,67 @@ final class BuildLogicTest {
     private final Map catalog = CatalogTools.loadCatalog(repository)
     private final Map abi = CatalogTools.loadJson(new File(repository, 'gradle/abi-fingerprints.json'))
     private final Map modMenuAbi = CatalogTools.loadJson(new File(repository, 'gradle/modmenu-abi.json'))
+    @Test
+    void ideaWorkspaceCreatesDirectOrderWithoutChangingRecents() {
+        Path workspace = Files.createTempDirectory('nclskins-workspace-order-').resolve('workspace.xml')
+        List<String> order = ['26.4:fabric:runClient', '26.4:fabric:runClientLicensed', '26.4:paper:runServer']
+        GenerateIdeaRunConfigurationsTask.updateWorkspace(workspace.toFile(), [] as Set, order, [:])
+        assertEquals(order.collect { "Gradle.${it}".toString() }, new XmlSlurper().parse(workspace.toFile())
+                .component.list.item.collect { it.@itemvalue.toString() })
+        workspace.toFile().text = '''<project version="4">
+  <component name="RunManager">
+    <recent_temporary>
+      <list>
+        <item itemvalue="Gradle.user-recent" />
+      </list>
+    </recent_temporary>
+  </component>
+</project>
+'''
+        GenerateIdeaRunConfigurationsTask.updateWorkspace(workspace.toFile(), [] as Set, order, [:])
+        def manager = new XmlSlurper().parse(workspace.toFile()).component
+        assertEquals('Gradle.user-recent', manager.recent_temporary.list.item.@itemvalue.toString())
+        assertEquals(order.collect { "Gradle.${it}".toString() }, manager.list.item.collect { it.@itemvalue.toString() })
+    }
+
+    @Test
+    void ideaWorkspaceOrderUsesDirectChildrenInCompactAndTabIndentedXml() {
+        Path workspace = Files.createTempDirectory('nclskins-workspace-compact-').resolve('workspace.xml')
+        String compact = '<project><component name="RunManager"><list><item itemvalue="Gradle.local &amp; custom"/>' +
+                '<item itemvalue="Gradle.retired"/></list><recent_temporary><list><item itemvalue="Gradle.recent"/>' +
+                '</list></recent_temporary></component><component name="Other" value="keep"/></project>'
+        [compact, compact.replace('><', '>\n\t<')].each { fixture ->
+            workspace.toFile().text = fixture
+            GenerateIdeaRunConfigurationsTask.updateWorkspace(workspace.toFile(), ['retired'] as Set, ['new'], [:])
+            def project = new XmlSlurper().parse(workspace.toFile())
+            def manager = project.component.find { it.@name == 'RunManager' }
+            assertEquals(1, manager.list.size())
+            assertEquals(['Gradle.local & custom', 'Gradle.new'], manager.list.item.collect { it.@itemvalue.toString() })
+            assertEquals('Gradle.recent', manager.recent_temporary.list.item.@itemvalue.toString())
+            assertEquals('keep', project.component.find { it.@name == 'Other' }.@value.toString())
+            String updated = workspace.toFile().text
+            GenerateIdeaRunConfigurationsTask.updateWorkspace(workspace.toFile(), ['retired'] as Set, ['new'], [:])
+            assertEquals(updated, workspace.toFile().text)
+        }
+    }
+
+    @Test
+    void minecraftServerListMigratesOnlyExactRetiredUntaggedEndpoints() {
+        Path file = Files.createTempDirectory('nclskins-retired-servers-').resolve('servers.dat')
+        List old = [[name: 'Fabric', ip: '127.0.0.1:25565'],
+                    [name: 'BungeeCord Spigot', ip: 'localhost:26035'],
+                    [name: 'Custom', ip: 'example.test']]
+        MinecraftServerList.merge(file, old)
+        def root = MinecraftServerList.read(file)
+        root.value.servers.value.values.each { it.value.remove('nclskinsManaged') }
+        MinecraftServerList.writeAtomic(file, root)
+        List updated = [[name: 'Fabric', ip: '127.0.0.1:25585']]
+        Set names = RunDirectorySupport.managedServerNames()
+        assertThrows(GradleException) { MinecraftServerList.merge(file, updated, names) }
+        MinecraftServerList.merge(file, updated, names, [Fabric: 25565, 'BungeeCord Spigot': 26035])
+        assertEquals(updated + old.last(), MinecraftServerList.entries(file))
+    }
+
     @Test
     void stringOnlyNativeFixtureSourcesAreCompiledOnlyForTheirSelectedAbi() {
         def common = new File('CpmSessionPublicationProbe.java')
@@ -565,8 +627,16 @@ public final class TmpProbe {
         List<String> configurationNames = IdeaRunConfigurations.orderedConfigurationNames(catalog)
         assertEquals(taskNames.size(), configurationNames.size())
         assertEquals(taskNames.size(), configurationNames.toSet().size())
-        assertEquals(['26.4:paper:runServer', '26.4:purpur:runServer', '26.4:velocity:paper:runProxy'],
-                configurationNames.findAll { it.startsWith('26.4:') && !(it.split(':')[1] in ['fabric', 'neoforge']) })
+        ['26.4', '26.4.1'].each { version ->
+            List<String> kernels = ['paper', 'purpur', 'canvas']
+            List<String> expected = ['fabric', 'neoforge'].collectMany { loader ->
+                ['runClient', 'runClientLicensed', 'runServer'].collect { "${version}:${loader}:${it}".toString() }
+            } + kernels.collect { "${version}:${it}:runServer".toString() } +
+                    ["${version}:velocity:paper:runProxy".toString()]
+            assertEquals(expected, configurationNames.findAll {
+                it.startsWith(version + ':')
+            })
+        }
         assertTrue(configurationNames.containsAll([
                 '26.3:paper:runServer', '26.3:folia:runServer',
                 '26.4:paper:runServer', '26.4:velocity:paper:runProxy',
@@ -640,7 +710,7 @@ public final class TmpProbe {
         assertFalse(velocityFiles.values().any { it.contains('bungee-token') })
 
         Map bungee = catalog.serverPluginTopologies.find {
-            it.id == '1.20.1-spigot-bungeecord'
+            it.id == '1.20.1-paper-bungeecord'
         } as Map
         Map<String, String> bungeeFiles = ServerPluginRuntimeSupport.managedFiles(
                 bungee, 'velocity-secret', 'bungee-token')
@@ -648,7 +718,6 @@ public final class TmpProbe {
         assertTrue(bungeeFiles['proxy/config.yml'].contains('forced_hosts: {}'))
         assertFalse(bungeeFiles['proxy/config.yml'].contains('pvp.md-5.net'))
         assertTrue(bungeeFiles['lobby/spigot.yml'].contains('bungeecord: true'))
-        assertTrue(bungeeFiles['lobby/bukkit.yml'].contains('connection-throttle: -1'))
         assertTrue(bungeeFiles['lobby/plugins/BungeeGuard/config.yml'].contains('bungee-token'))
         assertTrue(bungeeFiles['target/plugins/NCLSkinsPlugin/nclskins-server.json5']
                 .contains('"trustedProxyForwarding": true'))
@@ -800,22 +869,24 @@ public final class TmpProbe {
         Map<String, List<String>> expectedNames = [
                 '1.20.1': ['LAN', 'Fabric', 'Forge', 'CraftBukkit', 'Spigot', 'Paper',
                            'Purpur', 'Folia', 'Velocity Paper',
-                           'BungeeCord Spigot', 'BungeeCord Paper'],
+                           'BungeeCord Paper'],
                 '1.21.1': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur',
                            'Velocity Paper', 'BungeeCord Paper'],
-                '1.21.11': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia',
+                '1.21.11': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia', 'Canvas',
                             'Velocity Paper', 'BungeeCord Paper'],
                 '26.1': ['LAN', 'Fabric', 'NeoForge'],
                 '26.1.1': ['LAN', 'Fabric', 'NeoForge', 'Paper',
                            'Velocity Paper', 'BungeeCord Paper'],
-                '26.1.2': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia',
+                '26.1.2': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia', 'Canvas',
                            'Velocity Paper', 'BungeeCord Paper'],
-                '26.2': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia',
+                '26.2': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia', 'Canvas',
                          'Velocity Paper', 'BungeeCord Paper'],
-                '26.3': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia',
+                '26.3': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Folia', 'Canvas',
                          'Velocity Paper', 'BungeeCord Paper'],
-                '26.4': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Velocity Paper']
+                '26.4': ['LAN', 'Fabric', 'NeoForge', 'Paper', 'Purpur', 'Canvas',
+                         'Velocity Paper']
         ]
+        expectedNames['26.4.1'] = expectedNames['26.4']
         expectedNames.each { String version, List<String> names ->
             List<Map<String, String>> entries = RunDirectorySupport.serverEntries(catalog, version)
             assertEquals(names, entries*.name)
@@ -940,7 +1011,7 @@ public final class TmpProbe {
                         .withCloseable { it.getText('UTF-8') }
                 assertEquals(2, actual.count('[[dependencies.yet_another_config_lib_v3]]'))
                 assertEquals(1, actual.count('versionRange = "[26.4]"'))
-                assertEquals(1, actual.count('versionRange = "[26.4.0.0-beta]"'))
+                assertEquals(1, actual.count('versionRange = "[26.4.0.19-beta]"'))
                 assertEquals(1, actual.count('versionRange = "[26.4,26.5)"'))
                 assertArrayEquals(nested, zip.getInputStream(zip.getEntry('META-INF/jarjar/nested.jar'))
                         .withCloseable { it.readAllBytes() })

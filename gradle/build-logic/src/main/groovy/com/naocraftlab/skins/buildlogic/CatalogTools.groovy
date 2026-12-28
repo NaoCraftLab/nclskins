@@ -263,7 +263,7 @@ final class CatalogTools {
                 (minecraftCompileVersion(target) == '26.4' || (target.releaseEligible == false &&
                         minecraftExperimentalRuntimeVersion('26.4', minecraftCompileVersion(target)) != null))
         boolean neoForge = target.id == 'neoforge-26.4' && target.loader?.id == 'neoforge' &&
-                minecraftCompileVersion(target) == '26.4' && target.loader.version == '26.4.0.0-beta' &&
+                minecraftCompileVersion(target) == '26.4' && target.loader.version ==~ /26\.4\.0\.\d+-beta/ &&
                 raw instanceof Map && raw.keySet() == COMPILE_REFERENCE_MODS
         if (!(raw instanceof Map) || !raw || !(fabric || neoForge) ||
                 !(fabric ? FABRIC_REFERENCE_MODS : COMPILE_REFERENCE_MODS).containsAll(raw.keySet())) {
@@ -412,7 +412,7 @@ final class CatalogTools {
                 ((profiles.loaders as Map)?.keySet() as Set) !=
                         ['fabric', 'forge', 'neoforge'] as Set ||
                 ((profiles.serverKernels as Map)?.keySet() as Set) !=
-                        ['craftbukkit', 'spigot', 'paper', 'purpur', 'folia'] as Set ||
+                        ['craftbukkit', 'spigot', 'paper', 'purpur', 'folia', 'canvas'] as Set ||
                 ((profiles.proxies as Map)?.keySet() as Set) !=
                         ['velocity', 'bungeecord'] as Set ||
                 profiles.values().any { !(it instanceof Map) ||
@@ -698,6 +698,35 @@ final class CatalogTools {
                 version.tokenize('.').last() != '0' && version.tokenize('.').last().isInteger()
     }
 
+    static boolean validLoaderDeclaration(String loader, Map declaration) {
+        Set required = ['id', 'version', 'predicate', 'apiVersion', 'apiPredicate', 'modMenuVersion',
+                        'gsonVersion', 'mixinExtrasVersion'] as Set
+        Set supported = required + (loader == 'fabric' ? ['minimumVersion', 'minimumApiVersion'] :
+                loader == 'neoforge' ? ['minimumVersion'] : [])
+        if (!declaration.keySet().containsAll(required) || !supported.containsAll(declaration.keySet()) ||
+                !(loader in LoaderBackend.ids()) || !(declaration.gsonVersion instanceof String) ||
+                !(declaration.gsonVersion ==~ /\d+\.\d+(?:\.\d+)?/) ||
+                !(declaration.mixinExtrasVersion ==~ /\d+\.\d+\.\d+/) ||
+                !exactLoader(loader, declaration.version) || !(declaration.predicate instanceof String) ||
+                declaration.predicate.isBlank()) return false
+        if (!declaration.containsKey('minimumVersion')) return true
+        Object floor = declaration.minimumVersion
+        if (!exactLoader(loader, floor)) return false
+        if (loader == 'fabric') return fabricPin(declaration.version, floor, false)
+        def build = declaration.version =~ /^(\d+\.\d+\.\d+)\.(\d+)(-beta)?$/
+        def minimum = floor =~ /^(\d+\.\d+\.\d+)\.(\d+)(-beta)?$/
+        build.matches() && minimum.matches() && build.group(1) == minimum.group(1) &&
+                build.group(3) == minimum.group(3) && build.group(2).toBigInteger() >= minimum.group(2).toBigInteger()
+    }
+
+    static boolean validFabricApi(Map declaration, String minecraft) {
+        Object floor = declaration.getOrDefault('minimumApiVersion', declaration.apiVersion)
+        declaration.apiVersion instanceof String && floor instanceof String &&
+                fabricPin(declaration.apiVersion, floor, true) && fabricPin(floor, floor, true) &&
+                declaration.apiVersion.endsWith('+' + minecraft) && floor.endsWith('+' + minecraft) &&
+                declaration.apiPredicate == '>=' + floor
+    }
+
     static boolean exactLoader(String loader, Object version) {
         version instanceof String && (loader == 'fabric' ? version ==~ /\d+\.\d+\.\d+/ :
                 version ==~ /\d+(?:\.\d+){2,3}(?:-(?:beta|alpha|rc)(?:\.\d+)?)?/)
@@ -733,7 +762,7 @@ final class CatalogTools {
             return
         }
         Map compatibility = raw as Map
-        if ((compatibility.keySet() - ['apiVersions', 'developmentRuntimes']) !=
+        if ((compatibility.keySet() - ['apiVersions', 'modMenuVersions', 'developmentRuntimes']) !=
                 ['minecraftVersions', 'loaderVersions', 'serverPorts'] as Set ||
                 !(compatibility.minecraftVersions instanceof List) ||
                 !(compatibility.loaderVersions instanceof Map) ||
@@ -778,6 +807,13 @@ final class CatalogTools {
                 compatibility.apiVersions[minecraft] != loaderDeclaration.apiVersion ||
                 compatibility.apiVersions.values().any { !fabricPin(it, loaderDeclaration.apiVersion, true) })) {
             errors.add("${target.id}: compatibility API pins must cover the family and match the baseline")
+        }
+        if (compatibility.containsKey('modMenuVersions') && (loader != 'fabric' ||
+                !(compatibility.modMenuVersions instanceof Map) ||
+                compatibility.modMenuVersions.keySet().toList() != versions ||
+                compatibility.modMenuVersions[minecraft] != loaderDeclaration.modMenuVersion ||
+                compatibility.modMenuVersions.values().any { !(it instanceof String) || it.isBlank() })) {
+            errors.add("${target.id}: compatibility Mod Menu pins must cover the family and match the baseline")
         }
         if (!compatibility.containsKey('developmentRuntimes')) return
         if (!(compatibility.developmentRuntimes instanceof List) || !compatibility.developmentRuntimes) {
@@ -834,7 +870,8 @@ final class CatalogTools {
             [target: target, minecraftVersion: version, runtimeVersion: version,
              loaderVersion: family.loaderVersions[version], apiVersion: family.apiVersions?.get(version) ?: target.loader.apiVersion,
              serverPort: family.serverPorts[version], baseline: version == baseline,
-             developmentOnly: false, standalone: false]
+             developmentOnly: false, standalone: false] +
+                    (family.modMenuVersions == null ? [:] : [modMenuVersion: family.modMenuVersions[version]])
         }
         stable + (family.developmentRuntimes ?: []).collect { Map row ->
             row + [target: target, baseline: false, developmentOnly: true]

@@ -481,6 +481,10 @@ tasks.matching { it.name in ['runClient', 'runClientLicensed', 'runServer'] }.co
     dependsOn verifyResolvedStack
 }
 
+tasks.withType(JavaExec).matching { it.name in ['runClient', 'runClientLicensed'] }.configureEach {
+    systemProperty 'nclskins.devDataRoot', new File(System.getProperty('user.home'), 'Applications/nclskins').absolutePath
+}
+
 def capabilityAbiTask = tasks.register('verifyCapabilityAbi', nclskinsCapabilityAbiTaskType) {
     dependsOn verifyResolvedStack
     dependsOn tasks.named(abiSourceSet.classesTaskName)

@@ -47,7 +47,7 @@ abstract class TargetRunTask extends DefaultTask {
         if (!dryRun.get()) {
             if (kind == 'Server') RunDirectorySupport.prepareTargetServer(
                     root, catalog, target, target.minecraft.version.toString())
-            else RunDirectorySupport.prepareClients(root, catalog, target.minecraft.version.toString())
+            else RunDirectorySupport.prepareClient(root, catalog, target, target.minecraft.version.toString(), kind)
         }
         String javaHome = TargetRuntime.resolveJavaHome(target.java.buildJdk as int)
         List<String> command = command(
