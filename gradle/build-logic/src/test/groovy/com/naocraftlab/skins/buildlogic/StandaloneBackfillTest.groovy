@@ -81,19 +81,9 @@ class StandaloneBackfillTest {
     }
 
     @Test void historicalCpmSourcesAcceptOnlyPinnedPrePromotionDonors() {
-        Map catalog = CatalogTools.loadCatalog(root)
-        Map fabric = CatalogTools.selectTarget(catalog, 'fabric-26.4')
-        fabric.remove('compatibility')
-        fabric.releaseStage = 'early'
-        fabric.minecraft = [version: '26.4', epoch: '26.4', compileVersion: '26.4-pre-3',
-                            predicate: '>=26.4-pre.3', runtimeVersion: '26.4-pre.3', minimumRuntimeVersion: '26.4-pre.3']
-        fabric.compileOnlyOptionalReferences = [fancymenu: 'fabric-26.3', waveycapes: 'fabric-26.3']
-        Map neo = CatalogTools.selectTarget(catalog, StandaloneBackfill.TARGET)
-        neo.compileOnlyOptionalReferences = [fancymenu: 'neoforge-26.3', waveycapes: 'neoforge-26.3',
-                                             yet_another_config_lib_v3: 'neoforge-26.3']
         ['1.3.3': 'bc343d175485e4523c398de27ffd174c69e8d664',
          '1.4.0-beta.5': '8c758108266069acdb6d9a644afa985c88adc226'].each { version, commit ->
-            Map historical = CatalogTools.materialize(catalog) as Map
+            Map historical = ReleaseSelection.catalogAtRef(root, commit)
             assertEquals(historical.targets.findAll { it.releaseEligible }.collect {
                 AssembleReleaseTask.artifactName(it, version)
             }, MaterializeHistoricalReleaseSourcesTask.historicalProductionNames(historical, version, commit))
@@ -102,7 +92,7 @@ class StandaloneBackfillTest {
             assertThrows(IllegalArgumentException) {
                 MaterializeHistoricalReleaseSourcesTask.historicalProductionNames(changedPin, version, commit)
             }
-            CatalogTools.selectTarget(historical, neo.id).compileOnlyOptionalReferences.waveycapes = 'neoforge-26.2'
+            CatalogTools.selectTarget(historical, StandaloneBackfill.TARGET).compileOnlyOptionalReferences.waveycapes = 'neoforge-26.2'
             assertThrows(IllegalArgumentException) {
                 MaterializeHistoricalReleaseSourcesTask.historicalProductionNames(historical, version, commit)
             }

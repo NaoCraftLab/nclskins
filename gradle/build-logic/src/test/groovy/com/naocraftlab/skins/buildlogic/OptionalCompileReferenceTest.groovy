@@ -97,7 +97,7 @@ class OptionalCompileReferenceTest {
         catalog.targets.each { target ->
             assertTrue(CatalogTools.optionalDependencyDevelopmentRuntimeEnabled(catalog, target, yacl))
             assertEquals(target.id, CatalogTools.optionalCompileTargetId(catalog, target, yacl))
-            assertEquals('maven.modrinth:bTTf2DEw:EEE7nXWy',
+            assertEquals(target.minecraft.version == '26.4' ? 'maven.modrinth:bTTf2DEw:Dp5AlTCK' : 'maven.modrinth:bTTf2DEw:EEE7nXWy',
                     CatalogTools.optionalDevelopmentArtifact(catalog, target, 'sqlite_jdbc').coordinate)
             if (target.loader.id == 'fabric') {
                 assertNotNull(target.loader.modMenuVersion)

@@ -118,19 +118,14 @@ class EarlyReleaseCatalogTest {
 
     @Test
     void sourceRecoveryReadsOnlyOriginalEarlyIdentities() {
-        Map catalog = earlyCatalog()
         Map commits = ['1.3.2': StandaloneBackfill.COMMIT,
                        '1.3.3': 'bc343d175485e4523c398de27ffd174c69e8d664',
                        '1.4.0-beta.4': '8689f49076371d3fab418f1fc5f3f80fd4069dfa',
                        '1.4.0-beta.5': '8c758108266069acdb6d9a644afa985c88adc226']
         commits.each { String version, String commit ->
-            Map original = CatalogTools.materialize(catalog) as Map
-            if (version in ['1.3.2', '1.4.0-beta.4']) {
-                original.targets.removeAll { it.id == 'neoforge-26.4' }
-            } else {
+            Map original = ReleaseSelection.catalogAtRef(repository, commit)
+            if (version in ['1.3.3', '1.4.0-beta.5']) {
                 Map neo = CatalogTools.selectTarget(original, 'neoforge-26.4')
-                neo.compileOnlyOptionalReferences = [fancymenu: 'neoforge-26.3', waveycapes: 'neoforge-26.3',
-                                                     yet_another_config_lib_v3: 'neoforge-26.3']
                 Map changed = CatalogTools.materialize(original) as Map
                 changed.optionalDependencies.cpm.versions[neo.id] = 'otherPin'
                 assertThrows(IllegalArgumentException) {
@@ -138,7 +133,9 @@ class EarlyReleaseCatalogTest {
                 }
             }
             List names = MaterializeHistoricalReleaseSourcesTask.historicalProductionNames(original, version, commit)
-            assertEquals(original.targets.collect { it.artifact.file.replace('{modVersion}', version) }, names)
+            assertEquals(original.targets.findAll { it.releaseEligible == true }.collect {
+                it.artifact.file.replace('{modVersion}', version)
+            }, names)
             Map withFamily = CatalogTools.materialize(original) as Map
             CatalogTools.selectTarget(withFamily, 'fabric-26.4').compatibility = [minecraftVersions: ['26.4']]
             assertThrows(IllegalArgumentException) {
